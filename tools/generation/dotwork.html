@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dotwork — Plotting Tools</title>
+<link rel="stylesheet" href="../tool_styles.css">
+</head>
+<body>
+
+<header>
+  <a class="back-link" href="../../index.html">
+    <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M7.5 2L3.5 6L7.5 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Back
+  </a>
+  <h1><em>Dot</em>work</h1>
+  <span class="header-sub">image → tone / posterize → dots → gcode</span>
+  <div class="nav-tabs">
+    <button class="nav-tab active" id="tabMain" onclick="switchTab('main')">Generator</button>
+    <button class="nav-tab" id="tabSettings" onclick="switchTab('settings')">Settings</button>
+  </div>
+</header>
+
+<!-- MAIN PAGE -->
+<div class="page active" id="pageMain">
+
+  <aside class="sidebar">
+
+    <div class="section">
+      <div class="section-head"><span class="num">01</span> Image</div>
+      <div class="section-body">
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="fileInput" accept="image/*">
+          <div class="drop-zone-icon">⬚</div>
+          <p><strong>Drop image here</strong><br>or click to browse<br><span class="drop-zone-types">PNG · JPG · GIF · WebP</span></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="toneSection">
+      <div class="section-head"><span class="num">02</span> Tone</div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Brightness</label>
+          <input type="range" id="brightness" min="-100" max="100" value="0" step="1">
+          <span class="val-badge" id="brightnessVal">0</span>
+        </div>
+        <div class="field-row">
+          <label>Contrast</label>
+          <input type="range" id="contrast" min="-100" max="100" value="0" step="1">
+          <span class="val-badge" id="contrastVal">0</span>
+        </div>
+        <div class="field-row">
+          <label>Invert</label>
+          <button class="btn btn-ghost toggle-btn" id="invertBtn">off</button>
+        </div>
+        <div class="hint" id="invertHint">dark areas get the most dots</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">03</span> Posterize <span class="tag" id="paletteTag" style="display:none"></span></div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Posterize</label>
+          <button class="btn btn-ghost toggle-btn" id="posterizeToggle">off</button>
+        </div>
+        <div class="hint" id="posterizeOffHint">off — dot density follows the image tone</div>
+        <div id="posterizeBody" style="display:none">
+          <div class="field-row">
+            <label>Colors</label>
+            <input type="range" id="numColors" min="2" max="10" value="4" step="1">
+            <span class="val-badge" id="numColorsVal">4</span>
+          </div>
+          <div class="field-row">
+            <label>Smooth</label>
+            <input type="range" id="smooth" min="0" max="10" value="3" step="1">
+            <span class="val-badge" id="smoothVal">3</span>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="posterizeBtn" disabled>Posterize</button>
+          </div>
+          <div class="hint" id="posterizeHint">smooth merges specks into solid areas before posterizing</div>
+          <div class="color-list" id="colorList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">04</span> Dots</div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Pattern</label>
+          <select id="dotPattern">
+            <option value="stipple" selected>stipple</option>
+            <option value="random">random</option>
+            <option value="grid">grid</option>
+            <option value="hex">hex</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label>Dot px</label>
+          <input type="number" id="dotSize" min="1" max="20" value="3" step="0.5">
+          <span class="unit" id="dotMm"></span>
+        </div>
+        <div class="field-row" id="densityRow">
+          <label>Density</label>
+          <input type="range" id="density" min="5" max="100" value="50" step="1">
+          <span class="val-badge" id="densityVal">50%</span>
+        </div>
+        <div class="field-row" id="jitterRow">
+          <label>Jitter</label>
+          <input type="range" id="jitter" min="0" max="100" value="30" step="1">
+          <span class="val-badge" id="jitterVal">30%</span>
+        </div>
+        <div class="color-list" id="colorDensityList"></div>
+        <div class="hint" id="dotsHint">density = ink coverage in the darkest areas · jitter applies to grid and hex</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">05</span> G-code bounds</div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>X mm</label>
+          <input type="number" id="gcodeX" min="1" max="2000" value="200" step="1">
+          <label>Y mm</label>
+          <input type="number" id="gcodeY" min="1" max="2000" value="150" step="1">
+        </div>
+        <div class="field-row">
+          <label>X margin</label>
+          <input type="number" id="marginX" min="0" max="500" value="0" step="1">
+          <label>Y margin</label>
+          <input type="number" id="marginY" min="0" max="500" value="0" step="1">
+        </div>
+        <div class="field-row">
+          <label>Z down</label>
+          <input type="number" id="zDown" min="-20" max="50" value="-1" step="0.1">
+          <label>Z up</label>
+          <input type="number" id="zUp" min="0" max="50" value="5" step="0.5">
+        </div>
+        <div class="field-row">
+          <label>Feed mm/min</label>
+          <input type="number" id="feedRate" min="100" max="10000" value="3000" step="100">
+        </div>
+        <div class="hint">the image is scaled to fit inside the margins</div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-ghost" id="reshuffleBtn" disabled title="Place the dots again with a new random layout">Reshuffle dots</button>
+      <button class="btn btn-primary" id="gcodeBtn" disabled>Export G-code</button>
+    </div>
+
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <span class="toolbar-label">View:</span>
+      <button class="btn btn-ghost" id="viewOriginal" disabled>Original</button>
+      <button class="btn btn-ghost" id="viewPoster" disabled>Posterized</button>
+      <button class="btn btn-ghost" id="viewTone" disabled title="Darker = more dots">Density map</button>
+      <button class="btn btn-ghost" id="viewDots" disabled>Dots</button>
+      <span class="spacer"></span>
+      <span class="toolbar-label" id="imageInfo"></span>
+    </div>
+
+    <div class="canvas-area" id="canvasArea">
+      <div class="canvas-placeholder" id="canvasPlaceholder">
+        ◌ ◌ ◌<br>
+        load an image to begin
+      </div>
+      <canvas id="previewCanvas" style="display:none"></canvas>
+    </div>
+
+    <div class="status-bar" id="statusBar">ready</div>
+
+    <div class="gcode-preview" id="gcodePreview" style="display:none"></div>
+  </main>
+
+</div><!-- /pageMain -->
+
+<!-- SETTINGS PAGE -->
+<div class="settings-page" id="pageSettings">
+  <p class="settings-intro">
+    Define custom G-code blocks injected into the output. Variables: <code >{{FEED}}</code> <code >{{Z_UP}}</code> <code >{{Z_DOWN}}</code>
+  </p>
+
+  <div class="settings-grid">
+
+    <div class="section">
+      <div class="section-head">
+        Start G-code
+        <span class="save-badge" id="startBadge">saved</span>
+      </div>
+      <div class="section-body">
+        <div class="gcode-label">
+          Runs before the dots
+          <span>inserted after header comment</span>
+        </div>
+        <textarea id="startGcode" rows="10" spellcheck="false" placeholder="; Start routine&#10;G21 ; mm&#10;G90 ; absolute&#10;G28 ; home all&#10;G1 Z{{Z_UP}} F{{FEED}} ; safe height"></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        End G-code
+        <span class="save-badge" id="endBadge">saved</span>
+      </div>
+      <div class="section-body">
+        <div class="gcode-label">
+          Runs after the dots
+          <span>inserted before EOF comment</span>
+        </div>
+        <textarea id="endGcode" rows="10" spellcheck="false" placeholder="; End routine&#10;G1 Z{{Z_UP}} F{{FEED}} ; lift&#10;G28 X Y ; home XY&#10;M84 ; motors off"></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">G-code options</div>
+      <div class="section-body">
+        <div class="gcode-label">Coordinate precision (decimal places)</div>
+        <div class="field-row">
+          <input type="number" id="coordPrecision" min="1" max="6" value="3" step="1">
+          <span class="unit">decimals</span>
+        </div>
+        <div class="gcode-label" style="margin-top:14px">Comment style</div>
+        <div class="field-row">
+          <select id="commentStyle">
+            <option value="semicolon" selected>; semicolon</option>
+            <option value="paren">( parens )</option>
+            <option value="none">none</option>
+          </select>
+        </div>
+        <div class="gcode-label" style="margin-top:14px">Dot order</div>
+        <div class="field-row">
+          <select id="sortMode">
+            <option value="yx" selected>rows (back and forth)</option>
+            <option value="xy">columns (back and forth)</option>
+            <option value="none">unsorted</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+    <button class="btn btn-ghost" onclick="resetSettings()">Reset to Defaults</button>
+  </div>
+
+</div><!-- /pageSettings -->
+
+<script>
+const $ = id => document.getElementById(id);
+// Read a number field, falling back only when it is empty or invalid (0 is a valid value)
+const num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
+
+/* ── State ─────────────────────────────────────────────── */
+let originalCanvas = null;   // working copy of the image (≤ MAX_DIM px)
+let gray = null;             // Float32Array luminance 0..1, one per pixel
+let tone = null;             // Float32Array dot density 0..1 after brightness/contrast/invert
+let dots = [];               // [x, y] in working-image pixels
+let invert = false;
+let seed = 1;
+let currentView = 'dots';
+
+// Posterize mode
+let posterOn = false;        // toggle in section 03
+let palette = [];            // [[r,g,b], …] lightest → darkest
+let colorIdx = null;         // Uint8Array palette index per pixel
+let areas = [];              // fraction of the image per colour
+let colorOn = [];            // dot this colour?
+let colorDensity = [];       // ink coverage per colour, 1..100 (%)
+const posterActive = () => posterOn && palette.length > 0;
+
+const MAX_DIM = 800;
+
+/* ── Tabs ──────────────────────────────────────────────── */
+function switchTab(tab) {
+  $('pageMain').classList.toggle('active', tab === 'main');
+  $('pageSettings').classList.toggle('active', tab === 'settings');
+  $('tabMain').classList.toggle('active', tab === 'main');
+  $('tabSettings').classList.toggle('active', tab === 'settings');
+}
+
+/* ── Settings persistence ──────────────────────────────── */
+const DEFAULTS = {
+  startGcode: 'G21 ; mm units\nG90 ; absolute positioning\nG28 ; home all axes\nG1 Z{{Z_UP}} F{{FEED}} ; move to safe height',
+  endGcode: 'G1 Z{{Z_UP}} F{{FEED}} ; final lift\nG28 X Y ; home XY\nM84 ; disable motors',
+  coordPrecision: '3',
+  commentStyle: 'semicolon',
+  sortMode: 'yx',
+};
+const SETTING_IDS = Object.keys(DEFAULTS);
+
+function loadSettings() {
+  const s = JSON.parse(localStorage.getItem('dotwork_settings') || '{}');
+  SETTING_IDS.forEach(id => { $(id).value = s[id] ?? DEFAULTS[id]; });
+  if (!$('sortMode').value) $('sortMode').value = DEFAULTS.sortMode;
+}
+
+function saveSettings() {
+  const s = {};
+  SETTING_IDS.forEach(id => { s[id] = $(id).value; });
+  localStorage.setItem('dotwork_settings', JSON.stringify(s));
+  ['startBadge', 'endBadge'].forEach(id => {
+    $(id).classList.add('show');
+    setTimeout(() => $(id).classList.remove('show'), 1800);
+  });
+}
+
+function resetSettings() {
+  if (!confirm('Reset all settings to defaults?')) return;
+  localStorage.removeItem('dotwork_settings');
+  loadSettings();
+}
+
+function applyVars(str, vars) {
+  return str
+    .replace(/\{\{FEED\}\}/g, vars.feed)
+    .replace(/\{\{Z_UP\}\}/g, vars.zUp)
+    .replace(/\{\{Z_DOWN\}\}/g, vars.zDown);
+}
+
+function makeComment(text, style) {
+  if (style === 'none') return '';
+  if (style === 'paren') return `(${text})`;
+  return `; ${text}`;
+}
+
+loadSettings();
+
+/* ── Image loading ─────────────────────────────────────── */
+const dropZone = $('dropZone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file && file.type.startsWith('image/')) loadFile(file);
+});
+$('fileInput').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.width, h = img.height;
+      if (w > MAX_DIM || h > MAX_DIM) {
+        if (w > h) { h = Math.round(h * MAX_DIM / w); w = MAX_DIM; }
+        else { w = Math.round(w * MAX_DIM / h); h = MAX_DIM; }
+      }
+      originalCanvas = document.createElement('canvas');
+      originalCanvas.width = w; originalCanvas.height = h;
+      const octx = originalCanvas.getContext('2d');
+      octx.fillStyle = '#fff';               // transparent areas count as paper
+      octx.fillRect(0, 0, w, h);
+      octx.drawImage(img, 0, 0, w, h);
+
+      const data = octx.getImageData(0, 0, w, h).data;
+      gray = new Float32Array(w * h);
+      for (let i = 0; i < gray.length; i++) {
+        gray[i] = (0.299 * data[i*4] + 0.587 * data[i*4+1] + 0.114 * data[i*4+2]) / 255;
+      }
+
+      // A new image needs posterizing again
+      palette = []; colorIdx = null; areas = []; colorOn = []; colorDensity = [];
+      $('posterizeBtn').disabled = false;
+      setPosterizeStale(false);
+      refreshPosterUI();
+
+      $('imageInfo').textContent = `${img.width}×${img.height}px → ${w}×${h}`;
+      ['viewOriginal', 'viewTone', 'viewDots', 'reshuffleBtn', 'gcodeBtn'].forEach(id => $(id).disabled = false);
+      $('gcodePreview').style.display = 'none';
+      currentView = 'dots';
+      update();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ── Tone: brightness, contrast, invert ────────────────── */
+function computeTone() {
+  if (posterActive()) {
+    // Each colour region gets one flat density; switched-off colours stay paper-white
+    tone = new Float32Array(colorIdx.length);
+    const d = palette.map((_, j) => colorOn[j] ? colorDensity[j] / 100 : 0);
+    for (let i = 0; i < tone.length; i++) tone[i] = d[colorIdx[i]];
+    return;
+  }
+  const b = parseInt($('brightness').value) / 100;          // -1..1, added to lightness
+  const c = parseInt($('contrast').value) / 100;            // -1..1
+  const k = c >= 0 ? 1 / Math.max(0.01, 1 - c) : 1 + c;     // contrast slope around mid-grey
+  tone = new Float32Array(gray.length);
+  for (let i = 0; i < gray.length; i++) {
+    let v = (gray[i] - 0.5) * k + 0.5 + b;                  // adjusted lightness
+    v = v < 0 ? 0 : v > 1 ? 1 : v;
+    tone[i] = invert ? v : 1 - v;                           // dot density: dark → many dots
+  }
+}
+
+/* ── Posterize ─────────────────────────────────────────── */
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+const lum = c => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+const rgbStr = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+// Separable box blur on an RGB float buffer, run twice (≈ gaussian).
+function blurRGB(src, w, h, r) {
+  let a = src, b = new Float32Array(src.length);
+  const pass = (from, to, horizontal) => {
+    const len = horizontal ? w : h, lines = horizontal ? h : w;
+    const step = horizontal ? 3 : w * 3, lineStep = horizontal ? w * 3 : 3;
+    for (let l = 0; l < lines; l++) {
+      const base = l * lineStep;
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let i = -r; i <= r; i++) sum += from[base + Math.min(len - 1, Math.max(0, i)) * step + c];
+        for (let i = 0; i < len; i++) {
+          to[base + i * step + c] = sum / (2 * r + 1);
+          sum += from[base + Math.min(len - 1, i + r + 1) * step + c] - from[base + Math.max(0, i - r) * step + c];
+        }
+      }
+    }
+  };
+  for (let k = 0; k < 2; k++) { pass(a, b, true); pass(b, a, false); }
+  return a;
+}
+
+// k-means++ on a sample of pixels; deterministic so the same settings give the same palette.
+function kMeans(rgb, k) {
+  const n = rgb.length / 3, rand = mulberry32(7);
+  const stride = Math.max(1, Math.floor(n / 20000));
+  const pts = [];
+  for (let i = 0; i < n; i += stride) pts.push([rgb[i*3], rgb[i*3+1], rgb[i*3+2]]);
+  const d2 = (p, q) => (p[0]-q[0])**2 + (p[1]-q[1])**2 + (p[2]-q[2])**2;
+
+  const centers = [pts[Math.floor(rand() * pts.length)].slice()];
+  const best = pts.map(p => d2(p, centers[0]));
+  while (centers.length < k) {
+    const total = best.reduce((s, v) => s + v, 0);
+    let t = rand() * total, i = 0;
+    while (i < pts.length - 1 && (t -= best[i]) > 0) i++;
+    centers.push(pts[i].slice());
+    pts.forEach((p, j) => { best[j] = Math.min(best[j], d2(p, centers[centers.length - 1])); });
+  }
+  for (let iter = 0; iter < 15; iter++) {
+    const sums = centers.map(() => [0, 0, 0, 0]);
+    for (const p of pts) {
+      let bi = 0, bd = Infinity;
+      for (let j = 0; j < k; j++) { const d = d2(p, centers[j]); if (d < bd) { bd = d; bi = j; } }
+      const s = sums[bi]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++;
+    }
+    sums.forEach((s, j) => { if (s[3]) centers[j] = [s[0]/s[3], s[1]/s[3], s[2]/s[3]]; });
+  }
+  return centers.map(c => c.map(Math.round));
+}
+
+// Replace each pixel's colour with the most common colour in its neighbourhood (removes specks).
+function majorityFilter(idx, w, h, k, r) {
+  const out = new Uint8Array(idx.length), counts = new Int32Array(k);
+  for (let y = 0; y < h; y++) {
+    counts.fill(0);
+    const y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+    const addCol = (x, d) => { for (let yy = y0; yy <= y1; yy++) counts[idx[yy * w + x]] += d; };
+    for (let x = 0; x <= Math.min(w - 1, r); x++) addCol(x, 1);
+    for (let x = 0; x < w; x++) {
+      let bi = idx[y * w + x], bc = counts[bi];
+      for (let j = 0; j < k; j++) if (counts[j] > bc) { bc = counts[j]; bi = j; }
+      out[y * w + x] = bi;
+      if (x - r >= 0) addCol(x - r, -1);
+      if (x + r + 1 < w) addCol(x + r + 1, 1);
+    }
+  }
+  return out;
+}
+
+async function posterize() {
+  if (!originalCanvas) return;
+  $('posterizeBtn').disabled = true;
+  setStatus([['posterizing', '…']]);
+  await sleep(20);
+
+  const w = originalCanvas.width, h = originalCanvas.height;
+  const n = parseInt($('numColors').value);
+  const smooth = parseInt($('smooth').value);
+  const data = originalCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+
+  let rgb = new Float32Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) { rgb[i*3] = data[i*4]; rgb[i*3+1] = data[i*4+1]; rgb[i*3+2] = data[i*4+2]; }
+  if (smooth > 0) rgb = blurRGB(rgb, w, h, smooth);
+
+  palette = kMeans(rgb, n).sort((a, b) => lum(b) - lum(a));
+  colorIdx = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = rgb[i*3], g = rgb[i*3+1], b = rgb[i*3+2];
+    let bi = 0, bd = Infinity;
+    for (let j = 0; j < palette.length; j++) {
+      const p = palette[j], d = (r-p[0])**2 + (g-p[1])**2 + (b-p[2])**2;
+      if (d < bd) { bd = d; bi = j; }
+    }
+    colorIdx[i] = bi;
+  }
+  if (smooth > 0) colorIdx = majorityFilter(colorIdx, w, h, palette.length, Math.ceil(smooth / 2));
+
+  areas = palette.map(() => 0);
+  for (let i = 0; i < colorIdx.length; i++) areas[colorIdx[i]]++;
+  areas = areas.map(a => a / colorIdx.length);
+
+  // Near-white colours are usually the paper, so start them off.
+  // Starting density follows darkness, matching the 50% default of tone mode.
+  colorOn = palette.map(c => lum(c) < 0.94);
+  colorDensity = palette.map(c => Math.max(5, Math.round(50 * (1 - lum(c)))));
+
+  $('posterizeBtn').disabled = false;
+  setPosterizeStale(false);
+  refreshPosterUI();
+  currentView = 'poster';
+  update();
+}
+
+// Changing colours/smooth after posterizing needs another press of Posterize
+function setPosterizeStale(stale) {
+  $('posterizeBtn').textContent = palette.length ? 'Posterize again' : 'Posterize';
+  $('posterizeHint').textContent = stale
+    ? 'settings changed — press Posterize again to update the colors'
+    : palette.length ? 'untick a color to leave it white · set each color\'s density in 04 · Dots'
+    : 'smooth merges specks into solid areas before posterizing';
+  $('posterizeHint').style.color = stale ? 'var(--accent)' : '';
+}
+
+// Show/hide everything that depends on posterize being on and done
+function refreshPosterUI() {
+  const active = posterActive();
+  $('posterizeToggle').textContent = posterOn ? 'on' : 'off';
+  $('posterizeToggle').classList.toggle('active', posterOn);
+  $('posterizeBody').style.display = posterOn ? '' : 'none';
+  $('posterizeOffHint').style.display = posterOn ? 'none' : '';
+  $('paletteTag').style.display = active ? '' : 'none';
+  $('paletteTag').textContent = `${palette.length} colors`;
+
+  // Tone sliders don't apply to flat colour regions
+  $('toneSection').style.opacity = active ? '0.4' : '';
+  $('toneSection').querySelectorAll('input, button').forEach(el => el.disabled = active);
+  $('invertHint').textContent = active ? 'not used while posterize is on'
+    : invert ? 'light areas get the most dots' : 'dark areas get the most dots';
+
+  $('densityRow').style.display = active ? 'none' : '';
+  $('dotsHint').textContent = active
+    ? 'density = ink coverage in each color · jitter applies to grid and hex'
+    : 'density = ink coverage in the darkest areas · jitter applies to grid and hex';
+  $('viewPoster').disabled = !active;
+  if (!active && currentView === 'poster') currentView = 'dots';
+
+  renderColorList();
+  renderDensityList();
+}
+
+function renderColorList() {
+  const root = $('colorList');
+  root.innerHTML = '';
+  if (!posterActive()) return;
+  palette.forEach((c, i) => {
+    const row = document.createElement('label');
+    row.className = 'color-item check';
+    row.title = 'Dot this color (unticked colors stay white)';
+    row.innerHTML = `
+      <div class="swatch" style="background:${rgbStr(c)}"></div>
+      <span class="color-meta">${i + 1} · ${(areas[i] * 100).toFixed(1)}% of image</span>
+      <input type="checkbox" ${colorOn[i] ? 'checked' : ''}>`;
+    row.querySelector('input').addEventListener('change', e => {
+      colorOn[i] = e.target.checked;
+      renderDensityList();
+      update();
+    });
+    root.appendChild(row);
+  });
+}
+
+function renderDensityList() {
+  const root = $('colorDensityList');
+  root.innerHTML = '';
+  if (!posterActive()) return;
+  palette.forEach((c, i) => {
+    const row = document.createElement('div');
+    row.className = 'color-item';
+    row.title = colorOn[i] ? `Density for color ${i + 1}` : `Color ${i + 1} is off in 03 · Posterize`;
+    if (!colorOn[i]) row.style.opacity = '0.4';
+    row.innerHTML = `
+      <div class="swatch" style="background:${rgbStr(c)}"></div>
+      <input type="range" min="1" max="100" step="1" value="${colorDensity[i]}" ${colorOn[i] ? '' : 'disabled'}>
+      <span class="val-badge">${colorOn[i] ? colorDensity[i] + '%' : 'off'}</span>`;
+    const input = row.querySelector('input'), badge = row.querySelector('.val-badge');
+    input.addEventListener('input', () => {
+      colorDensity[i] = parseInt(input.value);
+      badge.textContent = colorDensity[i] + '%';
+      currentView = 'dots';            // density only shows up on the dots
+      update();
+    });
+    root.appendChild(row);
+  });
+}
+
+$('posterizeToggle').addEventListener('click', () => {
+  posterOn = !posterOn;
+  refreshPosterUI();
+  update();
+});
+['numColors', 'smooth'].forEach(id => $(id).addEventListener('input', () => {
+  $(id + 'Val').textContent = $(id).value;
+  if (palette.length) setPosterizeStale(true);
+}));
+$('posterizeBtn').addEventListener('click', posterize);
+
+/* ── Dot placement ─────────────────────────────────────── */
+// Seeded RNG so slider changes move dots gradually instead of re-scattering them.
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+const BAYER8 = [
+  [ 0,32, 8,40, 2,34,10,42],[48,16,56,24,50,18,58,26],[12,44, 4,36,14,46, 6,38],[60,28,52,20,62,30,54,22],
+  [ 3,35,11,43, 1,33, 9,41],[51,19,59,27,49,17,57,25],[15,47, 7,39,13,45, 5,37],[63,31,55,23,61,29,53,21]
+];
+
+function placeDots() {
+  const w = originalCanvas.width, h = originalCanvas.height;
+  const dotD = Math.max(0.5, num('dotSize', 3));          // dot diameter in px
+  const dotArea = Math.PI * (dotD / 2) ** 2;
+  // coverage at tone = 1 (posterize mode stores each colour's coverage directly in tone)
+  const maxCov = posterActive() ? 1 : parseInt($('density').value) / 100;
+  const jitter = parseInt($('jitter').value) / 100;
+  const pattern = $('dotPattern').value;
+  const rand = mulberry32(seed);
+  const out = [];
+  const toneAt = (x, y) => tone[Math.min(h-1, Math.max(0, y|0)) * w + Math.min(w-1, Math.max(0, x|0))];
+
+  if (pattern === 'random' || pattern === 'stipple') {
+    // Each pixel holds a dot with probability coverage / dotArea.
+    const candidates = [];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = tone[y*w + x] * maxCov / dotArea;
+        const r1 = rand(), r2 = rand(), r3 = rand();         // always draw 3 so layout is stable
+        if (r1 < p) candidates.push([x + r2, y + r3]);
+      }
+    }
+    if (pattern === 'random') return candidates;
+
+    // Stipple: visit candidates in random order and drop any that sit too
+    // close to a kept dot. Spacing shrinks in darker areas so they still fill.
+    for (let i = candidates.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    }
+    const cell = dotD;
+    const gw = Math.ceil(w / cell) + 1, gh = Math.ceil(h / cell) + 1;
+    const grid = new Array(gw * gh);
+    for (const [x, y] of candidates) {
+      const t = toneAt(x, y) * maxCov;
+      // ideal spacing for this coverage, never closer than one dot diameter
+      const minD = Math.max(dotD, 0.75 * Math.sqrt(dotArea / Math.max(t, 1e-3)));
+      const gx = Math.floor(x / cell), gy = Math.floor(y / cell), rc = Math.ceil(minD / cell);
+      let ok = true;
+      for (let yy = Math.max(0, gy - rc); ok && yy <= Math.min(gh - 1, gy + rc); yy++) {
+        for (let xx = Math.max(0, gx - rc); ok && xx <= Math.min(gw - 1, gx + rc); xx++) {
+          const bucket = grid[yy * gw + xx];
+          if (!bucket) continue;
+          for (const [px, py] of bucket) {
+            if ((px - x) ** 2 + (py - y) ** 2 < minD * minD) { ok = false; break; }
+          }
+        }
+      }
+      if (!ok) continue;
+      out.push([x, y]);
+      (grid[gy * gw + gx] ||= []).push([x, y]);
+    }
+    return out;
+  }
+
+  // Grid / hex: fixed lattice, ordered (Bayer) threshold decides which points get a dot.
+  const s = dotD * 1.15;
+  const rowH = pattern === 'hex' ? s * Math.sqrt(3) / 2 : s;
+  const cellCov = dotArea / (s * rowH);                      // coverage when every point is used
+  let row = 0;
+  for (let y = rowH / 2; y < h; y += rowH, row++) {
+    const xOff = pattern === 'hex' && row % 2 ? s / 2 : 0;
+    let col = 0;
+    for (let x = s / 2 + xOff; x < w; x += s, col++) {
+      const jx = (rand() - 0.5) * s * jitter;
+      const jy = (rand() - 0.5) * s * jitter;
+      const level = toneAt(x, y) * maxCov / cellCov;
+      if (level > (BAYER8[row % 8][col % 8] + 0.5) / 64) out.push([x + jx, y + jy]);
+    }
+  }
+  return out;
+}
+
+/* ── Drawing ───────────────────────────────────────────── */
+function showCanvas(src, smooth) {
+  const pc = $('previewCanvas');
+  pc.width = src.width; pc.height = src.height;
+  pc.getContext('2d').drawImage(src, 0, 0);
+  pc.style.imageRendering = smooth ? 'auto' : '';
+  pc.style.display = 'block';
+  $('canvasPlaceholder').style.display = 'none';
+}
+
+function drawTone() {
+  const w = originalCanvas.width, h = originalCanvas.height;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  for (let i = 0; i < tone.length; i++) {
+    const v = Math.round((1 - tone[i]) * 255);
+    img.data[i*4] = img.data[i*4+1] = img.data[i*4+2] = v;
+    img.data[i*4+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  showCanvas(c, false);
+}
+
+function drawPoster() {
+  const w = originalCanvas.width, h = originalCanvas.height;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const cols = palette.map((p, j) => colorOn[j] ? p : [252, 250, 245]);   // off colours shown as paper
+  for (let i = 0; i < colorIdx.length; i++) {
+    const p = cols[colorIdx[i]];
+    img.data[i*4] = p[0]; img.data[i*4+1] = p[1]; img.data[i*4+2] = p[2]; img.data[i*4+3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  showCanvas(c, false);
+}
+
+function drawDots() {
+  const w = originalCanvas.width, h = originalCanvas.height;
+  // Draw larger than the working image so dots stay round when scaled up.
+  const k = Math.max(1, Math.min(4, Math.round(1600 / Math.max(w, h))));
+  const r = Math.max(0.5, num('dotSize', 3)) / 2;
+  const pc = $('previewCanvas');
+  pc.width = w * k; pc.height = h * k;
+  const ctx = pc.getContext('2d');
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.fillStyle = '#FCFAF5';          // sheet
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#2A2521';          // ink
+  ctx.beginPath();
+  for (const [x, y] of dots) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
+  ctx.fill();
+  pc.style.imageRendering = 'auto';
+  pc.style.display = 'block';
+  $('canvasPlaceholder').style.display = 'none';
+}
+
+function setActiveView(id) {
+  ['viewOriginal', 'viewPoster', 'viewTone', 'viewDots'].forEach(v => {
+    $(v).classList.toggle('btn-primary', v === id);
+    $(v).classList.toggle('btn-ghost', v !== id);
+  });
+}
+
+function draw() {
+  if (!originalCanvas) return;
+  if (currentView === 'original') { showCanvas(originalCanvas, false); setActiveView('viewOriginal'); }
+  else if (currentView === 'poster' && posterActive()) { drawPoster(); setActiveView('viewPoster'); }
+  else if (currentView === 'tone') { drawTone(); setActiveView('viewTone'); }
+  else { drawDots(); setActiveView('viewDots'); }
+}
+
+/* ── Live update ───────────────────────────────────────── */
+function plotScale() {
+  // mm per working-image pixel, same as the G-code export
+  if (!originalCanvas) return null;
+  const usableX = num('gcodeX', 200) - num('marginX', 0) * 2;
+  const usableY = num('gcodeY', 150) - num('marginY', 0) * 2;
+  return Math.min(usableX / originalCanvas.width, usableY / originalCanvas.height);
+}
+
+function setStatus(pairs) {
+  $('statusBar').innerHTML = pairs.map(([k, v]) => `${k}: <span>${v}</span>`).join(' &nbsp;·&nbsp; ');
+}
+
+function updateInfo() {
+  const scale = plotScale();
+  const dotD = Math.max(0.5, num('dotSize', 3));
+  $('dotMm').textContent = scale ? `≈ ${(dotD * scale).toFixed(2)} mm` : '';
+  if (!originalCanvas) return;
+  const w = originalCanvas.width, h = originalCanvas.height;
+  setStatus([
+    ['dots', dots.length.toLocaleString()],
+    ['dot', `${(dotD * scale).toFixed(2)} mm`],
+    ['plot size', `${(w * scale).toFixed(1)}×${(h * scale).toFixed(1)} mm`],
+    ['pattern', $('dotPattern').value],
+    ['mode', posterActive() ? `posterized · ${colorOn.filter(Boolean).length}/${palette.length} colors` : 'tone'],
+  ]);
+}
+
+let pending = 0;
+function update({ tone: retone = true, place = true } = {}) {
+  if (!originalCanvas) { updateInfo(); return; }
+  cancelAnimationFrame(pending);
+  pending = requestAnimationFrame(() => {
+    if (retone || !tone) computeTone();
+    if (place) dots = placeDots();
+    // Tone changes are easiest to judge on the dots, so jump back to them
+    if (currentView === 'original') currentView = 'dots';
+    draw();
+    updateInfo();
+  });
+}
+
+/* ── Controls ──────────────────────────────────────────── */
+const badges = {
+  brightness: v => v,
+  contrast: v => v,
+  density: v => v + '%',
+  jitter: v => v + '%',
+};
+Object.entries(badges).forEach(([id, fmt]) => {
+  $(id).addEventListener('input', () => {
+    $(id + 'Val').textContent = fmt($(id).value);
+    update({ tone: id === 'brightness' || id === 'contrast' });
+  });
+});
+
+$('dotSize').addEventListener('input', () => update({ tone: false }));
+$('dotPattern').addEventListener('change', () => {
+  $('jitterRow').style.opacity = ['grid', 'hex'].includes($('dotPattern').value) ? '' : '0.4';
+  update({ tone: false });
+});
+$('jitterRow').style.opacity = '0.4';
+['gcodeX', 'gcodeY', 'marginX', 'marginY'].forEach(id => $(id).addEventListener('input', updateInfo));
+
+$('invertBtn').addEventListener('click', () => {
+  invert = !invert;
+  $('invertBtn').textContent = invert ? 'on' : 'off';
+  $('invertBtn').classList.toggle('active', invert);
+  $('invertHint').textContent = invert ? 'light areas get the most dots' : 'dark areas get the most dots';
+  update();
+});
+
+$('reshuffleBtn').addEventListener('click', () => { seed++; currentView = 'dots'; update({ tone: false }); });
+
+$('viewOriginal').addEventListener('click', () => { currentView = 'original'; draw(); });
+$('viewPoster').addEventListener('click', () => { currentView = 'poster'; draw(); });
+$('viewTone').addEventListener('click', () => { currentView = 'tone'; draw(); });
+$('viewDots').addEventListener('click', () => { currentView = 'dots'; draw(); });
+
+updateInfo();
+
+/* ── G-code export ─────────────────────────────────────── */
+// Order dots in bands, alternating direction, so the pen sweeps back and forth
+// instead of jumping across the page between neighbouring dots.
+function orderDots(pts, mode, band) {
+  if (mode === 'none') return pts;
+  const a = mode === 'yx' ? 1 : 0, b = 1 - a;               // a = band axis, b = sweep axis
+  const bands = new Map();
+  for (const p of pts) {
+    const k = Math.floor(p[a] / band);
+    if (!bands.has(k)) bands.set(k, []);
+    bands.get(k).push(p);
+  }
+  const out = [];
+  [...bands.keys()].sort((x, y) => x - y).forEach((k, i) => {
+    const row = bands.get(k).sort((p, q) => p[b] - q[b]);
+    if (i % 2) row.reverse();
+    out.push(...row);
+  });
+  return out;
+}
+
+$('gcodeBtn').addEventListener('click', () => {
+  if (!dots.length) return;
+
+  const marginX = num('marginX', 0);
+  const marginY = num('marginY', 0);
+  const zDown = num('zDown', -1);
+  const zUp = num('zUp', 5);
+  const feed = Math.round(num('feedRate', 3000));
+  const w = originalCanvas.width, h = originalCanvas.height;
+  const scale = plotScale();
+  const dotD = Math.max(0.5, num('dotSize', 3));
+
+  const prec = Math.round(num('coordPrecision', 3));
+  const cStyle = $('commentStyle').value;
+  const sortMode = $('sortMode').value;
+  const vars = { feed, zUp: zUp.toFixed(2), zDown: zDown.toFixed(2) };
+  const C = text => makeComment(text, cStyle);
+  const fmt = n => n.toFixed(prec);
+
+  const lines = [];
+  if (cStyle !== 'none') {
+    lines.push(C('Dotwork G-code'));
+    lines.push(C(`Image: ${w}x${h}px → ${(w*scale).toFixed(1)}x${(h*scale).toFixed(1)}mm  margins: X±${marginX}mm Y±${marginY}mm`));
+    if (posterActive()) {
+      lines.push(C(`Dots: ${dots.length}  dot: ${(dotD*scale).toFixed(2)}mm  pattern: ${$('dotPattern').value}  order: ${sortMode}`));
+      lines.push(C(`Posterized: ${palette.length} colors  smooth: ${$('smooth').value}`));
+      palette.forEach((c, i) => lines.push(C(`  color ${i + 1} rgb(${c.join(',')}): ${colorOn[i] ? colorDensity[i] + '%' : 'off'}`)));
+    } else {
+      lines.push(C(`Dots: ${dots.length}  dot: ${(dotD*scale).toFixed(2)}mm  pattern: ${$('dotPattern').value}  density: ${$('density').value}%`));
+      lines.push(C(`Brightness: ${$('brightness').value}  contrast: ${$('contrast').value}  invert: ${invert ? 'on' : 'off'}  order: ${sortMode}`));
+    }
+    lines.push('');
+  }
+
+  const startBlock = applyVars($('startGcode').value, vars).trim();
+  if (startBlock) { lines.push(...startBlock.split('\n')); lines.push(''); }
+
+  // mm coords; flip Y because image rows go down and machine Y goes up
+  const mm = dots.map(([px, py]) => [px * scale + marginX, (h - py) * scale + marginY]);
+  const ordered = orderDots(mm, sortMode, Math.max(dotD * scale * 4, 0.5));
+
+  lines.push(`G1 Z${fmt(zUp)} F${feed}`);
+  for (const [x, y] of ordered) {
+    lines.push(`G1 X${fmt(x)} Y${fmt(y)} F${feed}`);
+    lines.push(`G1 Z${fmt(zDown)} F${feed}`);
+    lines.push(`G1 Z${fmt(zUp)} F${feed}`);
+  }
+  lines.push('');
+
+  const endBlock = applyVars($('endGcode').value, vars).trim();
+  if (endBlock) { lines.push(...endBlock.split('\n')); lines.push(''); }
+  if (cStyle !== 'none') lines.push(C('=== END ==='));
+
+  const gcode = lines.join('\n');
+  const preview = $('gcodePreview');
+  preview.textContent = gcode.slice(0, 4000) + (gcode.length > 4000 ? '\n\n' + C('[preview truncated — full file in download]') : '');
+  preview.style.display = 'block';
+
+  const url = URL.createObjectURL(new Blob([gcode], { type: 'text/plain' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'dotwork.gcode'; a.click();
+  URL.revokeObjectURL(url);
+
+  setStatus([
+    ['gcode lines', lines.length.toLocaleString()],
+    ['dots', dots.length.toLocaleString()],
+    ['plot size', `${(w*scale).toFixed(1)}×${(h*scale).toFixed(1)} mm`],
+    ['order', sortMode],
+  ]);
+});
+</script>
+</body>
+</html>

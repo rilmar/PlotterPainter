@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Paintwork — Plotting Tools</title>
+<link rel="stylesheet" href="../tool_styles.css">
+</head>
+<body>
+
+<header>
+  <a class="back-link" href="../../index.html">
+    <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M7.5 2L3.5 6L7.5 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Back
+  </a>
+  <h1><em>Paint</em>work</h1>
+  <span class="header-sub">image → posterize → lines → gcode</span>
+  <div class="nav-tabs">
+    <button class="nav-tab active" id="tabMain" onclick="switchTab('main')">Generator</button>
+    <button class="nav-tab" id="tabSettings" onclick="switchTab('settings')">Settings</button>
+    <button class="nav-tab" id="tabGcode" onclick="switchTab('gcode')">G-code</button>
+  </div>
+</header>
+
+<!-- MAIN PAGE -->
+<div class="page active" id="pageMain">
+  <aside class="sidebar">
+
+    <div class="section">
+      <div class="section-head"><span class="num">01</span> Image</div>
+      <div class="section-body">
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="fileInput" accept="image/*">
+          <div class="drop-zone-icon">⬚</div>
+          <p><strong>Drop image here</strong><br>or click to browse<br><span class="drop-zone-types">PNG · JPG · GIF · WebP</span></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">02</span> Posterize <span class="tag" id="paletteTag" style="display:none"></span></div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Colors</label>
+          <input type="number" id="numColors" min="2" max="12" value="4" step="1">
+        </div>
+        <div class="field-row">
+          <label>Smooth</label>
+          <input type="range" id="smooth" min="0" max="10" value="3" step="1">
+          <span class="val-badge" id="smoothVal">3</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="posterizeBtn" disabled>Posterize</button>
+        </div>
+        <div class="hint" id="posterizeHint">smooth merges specks into solid areas before posterizing</div>
+        <div class="color-list" id="colorList"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">03</span> Lines</div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Spacing</label>
+          <input type="number" id="spacing" min="0.2" max="50" value="2" step="0.1">
+          <span class="unit">mm</span>
+        </div>
+        <div class="field-row">
+          <label>Pen width</label>
+          <input type="number" id="penWidth" min="0.1" max="30" value="1.5" step="0.1">
+          <span class="unit">mm</span>
+        </div>
+        <div class="field-row">
+          <label>Min length</label>
+          <input type="number" id="minLen" min="0" max="50" value="1" step="0.5">
+          <span class="unit">mm</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="generateBtn" disabled>Generate lines</button>
+        </div>
+        <div class="hint">vertical lines run top → bottom through each color · ends are inset by half the pen width · shorter lines are dropped</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">04</span> G-code</div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Bed X mm</label>
+          <input type="number" id="bedW" value="310" min="1">
+          <label>Y mm</label>
+          <input type="number" id="bedH" value="420" min="1">
+        </div>
+        <div class="field-row">
+          <label>X margin</label>
+          <input type="number" id="xMargin" value="0" min="0">
+          <label>Y margin</label>
+          <input type="number" id="yMargin" value="0" min="0">
+        </div>
+        <div class="field-row">
+          <label>Z down</label>
+          <input type="number" id="penDown" value="0" step="0.1">
+          <label>Z up</label>
+          <input type="number" id="penUp" value="10" step="0.5">
+        </div>
+        <div class="field-row">
+          <label>Feed mm/min</label>
+          <input type="number" id="feed" value="3000" min="100" step="100">
+        </div>
+        <div class="hint">the image is scaled to fit inside the margins</div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="downloadBtn" disabled>Export G-code</button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <span class="toolbar-label">View:</span>
+      <button class="btn btn-ghost" id="viewOriginal" disabled>Original</button>
+      <button class="btn btn-ghost" id="viewQuantized" disabled>Posterized</button>
+      <button class="btn btn-ghost" id="viewLines" disabled>Lines</button>
+      <span class="spacer"></span>
+      <span class="toolbar-label" id="imageInfo"></span>
+    </div>
+
+    <div class="canvas-area" id="canvasArea">
+      <div class="canvas-placeholder" id="canvasPlaceholder">
+        ◌ ◌ ◌<br>
+        load an image to begin
+      </div>
+      <canvas id="previewCanvas" style="display:none"></canvas>
+    </div>
+
+    <div class="status-bar" id="statusBar">ready</div>
+  </main>
+</div>
+
+<!-- SETTINGS PAGE -->
+<div class="settings-page" id="pageSettings">
+  <p class="settings-intro">
+    Define custom G-code blocks injected into the output.
+  </p>
+
+  <div class="settings-grid">
+
+    <div class="section">
+      <div class="section-head">Program start</div>
+      <div class="section-body">
+        <div class="gcode-label">Inserted once at the top of the output file.</div>
+        <textarea id="tmplStart" rows="4">G21       ; mm mode
+G90       ; absolute positioning
+G28       ; home axes
+G1 Z10.0 F600  ; pen up</textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">Program end</div>
+      <div class="section-body">
+        <div class="gcode-label">Inserted once at the bottom of the output file.</div>
+        <textarea id="tmplEnd" rows="4">G1 Z10.0 F600  ; pen up
+G1 X0 Y0 F3000  ; return home
+M2  ; end program</textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">Line</div>
+      <div class="section-body">
+        <div class="gcode-label">Runs for every line. (X1, Y1) is the top, (X2, Y2) the bottom.</div>
+        <textarea id="tmplStroke" rows="4">G1 X{X1} Y{Y1} F{FEED}
+G1 Z{Z_DOWN} F600
+G1 X{X2} Y{Y2} F{FEED}
+G1 Z{Z_UP} F{FEED}</textarea>
+        <div class="hint">placeholders: <code>{X1}</code> <code>{Y1}</code> <code>{X2}</code> <code>{Y2}</code> <code>{Z_DOWN}</code> <code>{Z_UP}</code> <code>{FEED}</code></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">Color change</div>
+      <div class="section-body">
+        <div class="gcode-label">Runs every time the color changes.</div>
+        <textarea id="tmplColorChange" rows="4">; Color {COLOR_INDEX} — rgb({R},{G},{B})
+M0  ; pause for pen change</textarea>
+        <div class="hint">placeholders: <code>{COLOR_INDEX}</code> (1-based) · <code>{R}</code> <code>{G}</code> <code>{B}</code> incoming color · <code>{Z_UP}</code></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">Dip</div>
+      <div class="section-body">
+        <div class="gcode-label">Runs when a color with dipping enabled loads ink.</div>
+        <textarea id="tmplDip" rows="5">G1 X{DIP_X} Y{DIP_Y} F{FEED}
+G1 Z{DIP_Z} F300
+G4 P200
+G1 Z{Z_UP} F600</textarea>
+        <div class="hint">placeholders: <code>{DIP_X}</code> <code>{DIP_Y}</code> <code>{DIP_Z}</code> dip coords · <code>{Z_UP}</code> travel height · <code>{FEED}</code></div>
+      </div>
+    </div>
+
+  </div>
+
+  <p class="settings-intro">Per-color settings — posterize an image to configure them.</p>
+  <div id="colorCfgList"></div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" id="saveSettingsBtn">Save settings file</button>
+    <button class="btn btn-ghost" id="loadSettingsBtn">Load settings file</button>
+    <input type="file" id="settingsFileInput" accept=".json,application/json" hidden>
+    <span class="save-badge" id="saveStatus"></span>
+  </div>
+</div>
+
+<!-- G-CODE PAGE -->
+<div class="gcode-page" id="pageGcode">
+  <div class="btn-row split">
+    <span class="toolbar-label">output preview</span>
+    <button class="btn btn-ghost" id="copyBtn">Copy</button>
+  </div>
+  <div class="section">
+    <div class="stats-row" id="gcodeStats" style="border-top:0"></div>
+  </div>
+  <div class="gcode-viewer" id="gcodeViewer">
+    <div class="gcode-viewer-inner">
+      <div class="gcode-linenos" id="gcodeLinenos"></div>
+      <div class="gcode-code" id="gcodeDisplay">; generate lines to see G-code here</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+// Read a number field, falling back only when it is empty or invalid (0 is a valid value)
+const num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
+
+/* ── State ─────────────────────────────────────────────── */
+const MAX_DIM = 800;
+let originalCanvas = null;   // working copy of the image
+let imageFilename = '';
+let palette = [];            // [[r,g,b]], light → dark (paint order)
+let colorIdx = null;         // Uint8Array palette index per pixel
+let areas = [];              // fraction of the image per colour
+let quantizedCanvas = null;
+let lines = [];              // {ci, x, y0, y1} in working-image px, y0 = top
+let linesReady = false;      // true once "Generate lines" has been pressed
+let gcodeText = '';
+let colorSettings = [];      // [{enabled, dip, dipX, dipY, dipZ, dipEvery}]
+let currentView = 'original';
+
+/* ── Tabs ──────────────────────────────────────────────── */
+function switchTab(tab) {
+  $('pageMain').classList.toggle('active', tab === 'main');
+  $('pageSettings').classList.toggle('active', tab === 'settings');
+  $('pageGcode').classList.toggle('active', tab === 'gcode');
+  $('tabMain').classList.toggle('active', tab === 'main');
+  $('tabSettings').classList.toggle('active', tab === 'settings');
+  $('tabGcode').classList.toggle('active', tab === 'gcode');
+}
+
+/* ── Image loading ─────────────────────────────────────── */
+const dropZone = $('dropZone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadFile(f);
+});
+$('fileInput').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  imageFilename = file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.width, h = img.height;
+      if (w > MAX_DIM || h > MAX_DIM) {
+        if (w > h) { h = Math.round(h * MAX_DIM / w); w = MAX_DIM; }
+        else { w = Math.round(w * MAX_DIM / h); h = MAX_DIM; }
+      }
+      originalCanvas = document.createElement('canvas');
+      originalCanvas.width = w; originalCanvas.height = h;
+      const ctx = originalCanvas.getContext('2d');
+      ctx.fillStyle = '#fff';                 // transparent areas count as paper
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+
+      // Reset everything downstream of the image
+      palette = []; colorIdx = null; quantizedCanvas = null; lines = []; linesReady = false; gcodeText = '';
+      renderColorList(); renderColorCfgUI(); clearGcodeView();
+      $('imageInfo').textContent = `${img.width}×${img.height}px → ${w}×${h}`;
+      $('viewOriginal').disabled = false;
+      $('viewQuantized').disabled = true;
+      $('viewLines').disabled = true;
+      $('posterizeBtn').disabled = false;
+      $('generateBtn').disabled = true;
+      $('downloadBtn').disabled = true;
+      setPosterizeStale(false);
+      currentView = 'original';
+      draw();
+      setStatus([['image', `${w}×${h}px`], ['next', 'choose colors → Posterize']]);
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* ── Posterize ─────────────────────────────────────────── */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// Separable box blur on an RGB float buffer, run twice (≈ gaussian).
+function blurRGB(src, w, h, r) {
+  let a = src, b = new Float32Array(src.length);
+  const pass = (from, to, horizontal) => {
+    const len = horizontal ? w : h, lines = horizontal ? h : w;
+    const step = horizontal ? 3 : w * 3, lineStep = horizontal ? w * 3 : 3;
+    for (let l = 0; l < lines; l++) {
+      const base = l * lineStep;
+      for (let c = 0; c < 3; c++) {
+        let sum = 0;
+        for (let i = -r; i <= r; i++) sum += from[base + Math.min(len - 1, Math.max(0, i)) * step + c];
+        for (let i = 0; i < len; i++) {
+          to[base + i * step + c] = sum / (2 * r + 1);
+          sum += from[base + Math.min(len - 1, i + r + 1) * step + c] - from[base + Math.max(0, i - r) * step + c];
+        }
+      }
+    }
+  };
+  for (let k = 0; k < 2; k++) { pass(a, b, true); pass(b, a, false); }
+  return a;
+}
+
+// k-means++ on a sample of pixels; deterministic so the same settings give the same palette.
+function kMeans(rgb, k) {
+  const n = rgb.length / 3, rand = mulberry32(7);
+  const stride = Math.max(1, Math.floor(n / 20000));
+  const pts = [];
+  for (let i = 0; i < n; i += stride) pts.push([rgb[i*3], rgb[i*3+1], rgb[i*3+2]]);
+  const d2 = (p, q) => (p[0]-q[0])**2 + (p[1]-q[1])**2 + (p[2]-q[2])**2;
+
+  const centers = [pts[Math.floor(rand() * pts.length)].slice()];
+  const best = pts.map(p => d2(p, centers[0]));
+  while (centers.length < k) {
+    const total = best.reduce((s, v) => s + v, 0);
+    let t = rand() * total, i = 0;
+    while (i < pts.length - 1 && (t -= best[i]) > 0) i++;
+    centers.push(pts[i].slice());
+    pts.forEach((p, j) => { best[j] = Math.min(best[j], d2(p, centers[centers.length - 1])); });
+  }
+  for (let iter = 0; iter < 15; iter++) {
+    const sums = centers.map(() => [0, 0, 0, 0]);
+    for (const p of pts) {
+      let bi = 0, bd = Infinity;
+      for (let j = 0; j < k; j++) { const d = d2(p, centers[j]); if (d < bd) { bd = d; bi = j; } }
+      const s = sums[bi]; s[0] += p[0]; s[1] += p[1]; s[2] += p[2]; s[3]++;
+    }
+    sums.forEach((s, j) => { if (s[3]) centers[j] = [s[0]/s[3], s[1]/s[3], s[2]/s[3]]; });
+  }
+  return centers.map(c => c.map(Math.round));
+}
+
+// Replace each pixel's colour with the most common colour in its neighbourhood (removes specks).
+function majorityFilter(idx, w, h, k, r) {
+  const out = new Uint8Array(idx.length), counts = new Int32Array(k);
+  for (let y = 0; y < h; y++) {
+    counts.fill(0);
+    const y0 = Math.max(0, y - r), y1 = Math.min(h - 1, y + r);
+    const addCol = (x, d) => { for (let yy = y0; yy <= y1; yy++) counts[idx[yy * w + x]] += d; };
+    for (let x = 0; x <= Math.min(w - 1, r); x++) addCol(x, 1);
+    for (let x = 0; x < w; x++) {
+      let bi = idx[y * w + x], bc = counts[bi];
+      for (let j = 0; j < k; j++) if (counts[j] > bc) { bc = counts[j]; bi = j; }
+      out[y * w + x] = bi;
+      if (x - r >= 0) addCol(x - r, -1);
+      if (x + r + 1 < w) addCol(x + r + 1, 1);
+    }
+  }
+  return out;
+}
+
+const lum = c => (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+
+async function posterize() {
+  if (!originalCanvas) return;
+  $('posterizeBtn').disabled = true;
+  setStatus([['posterizing', '…']]);
+  await sleep(20);
+
+  const w = originalCanvas.width, h = originalCanvas.height;
+  const n = Math.max(2, Math.min(12, Math.round(num('numColors', 4))));
+  $('numColors').value = n;
+  const smooth = Math.round(num('smooth', 0));
+  const data = originalCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+
+  let rgb = new Float32Array(w * h * 3);
+  for (let i = 0; i < w * h; i++) { rgb[i*3] = data[i*4]; rgb[i*3+1] = data[i*4+1]; rgb[i*3+2] = data[i*4+2]; }
+  if (smooth > 0) rgb = blurRGB(rgb, w, h, smooth);
+
+  // Paint order: lightest colour first so darker colours land on top
+  palette = kMeans(rgb, n).sort((a, b) => lum(b) - lum(a));
+
+  colorIdx = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = rgb[i*3], g = rgb[i*3+1], b = rgb[i*3+2];
+    let bi = 0, bd = Infinity;
+    for (let j = 0; j < palette.length; j++) {
+      const p = palette[j], d = (r-p[0])**2 + (g-p[1])**2 + (b-p[2])**2;
+      if (d < bd) { bd = d; bi = j; }
+    }
+    colorIdx[i] = bi;
+  }
+  if (smooth > 0) colorIdx = majorityFilter(colorIdx, w, h, palette.length, Math.ceil(smooth / 2));
+
+  areas = palette.map(() => 0);
+  for (let i = 0; i < colorIdx.length; i++) areas[colorIdx[i]]++;
+  areas = areas.map(a => a / colorIdx.length);
+
+  quantizedCanvas = document.createElement('canvas');
+  quantizedCanvas.width = w; quantizedCanvas.height = h;
+  const qctx = quantizedCanvas.getContext('2d');
+  const qd = qctx.createImageData(w, h);
+  for (let i = 0; i < colorIdx.length; i++) {
+    const c = palette[colorIdx[i]];
+    qd.data[i*4] = c[0]; qd.data[i*4+1] = c[1]; qd.data[i*4+2] = c[2]; qd.data[i*4+3] = 255;
+  }
+  qctx.putImageData(qd, 0, 0);
+
+  // Near-white colours are usually the paper, so start them unchecked
+  colorSettings = palette.map(c => ({ enabled: lum(c) < 0.94, dip: false, dipX: 0, dipY: 0, dipZ: -5, dipEvery: 10 }));
+  applyPendingColorSettings();
+
+  lines = []; linesReady = false; gcodeText = '';
+  clearGcodeView();
+  renderColorList();
+  renderColorCfgUI();
+  setPosterizeStale(false);
+  $('posterizeBtn').disabled = false;
+  $('generateBtn').disabled = false;
+  $('downloadBtn').disabled = true;
+  $('viewQuantized').disabled = false;
+  $('viewLines').disabled = true;
+  currentView = 'quantized';
+  draw();
+  setStatus([['colors', palette.length], ['smooth', smooth], ['next', 'check colors → Generate lines']]);
+}
+
+// Changing colours/smooth after posterizing needs another press of Posterize
+function setPosterizeStale(stale) {
+  $('posterizeBtn').textContent = palette.length ? 'Posterize again' : 'Posterize';
+  $('posterizeHint').textContent = stale
+    ? 'settings changed — press Posterize again to update the colors'
+    : 'smooth merges specks into solid areas before posterizing';
+  $('posterizeHint').style.color = stale ? 'var(--accent)' : '';
+}
+['numColors', 'smooth'].forEach(id => $(id).addEventListener('input', () => {
+  if (id === 'smooth') $('smoothVal').textContent = $('smooth').value;
+  if (palette.length) setPosterizeStale(true);
+}));
+$('posterizeBtn').addEventListener('click', posterize);
+
+/* ── Colour list (sidebar) ─────────────────────────────── */
+const rgbStr = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+function renderColorList() {
+  const root = $('colorList');
+  root.innerHTML = '';
+  $('paletteTag').style.display = palette.length ? '' : 'none';
+  $('paletteTag').textContent = `${palette.length} colors`;
+  palette.forEach((c, i) => {
+    const row = document.createElement('label');
+    row.className = 'color-item check';
+    row.title = 'Include this color in the lines and G-code';
+    row.innerHTML = `
+      <div class="swatch" style="background:${rgbStr(c)}"></div>
+      <span class="color-meta">${i + 1} · ${(areas[i] * 100).toFixed(1)}% of image<br><span id="lineCount${i}"></span></span>
+      <input type="checkbox" ${colorSettings[i].enabled ? 'checked' : ''}>`;
+    row.querySelector('input').addEventListener('change', e => setColorEnabled(i, e.target.checked));
+    root.appendChild(row);
+  });
+  updateLineCounts();
+}
+
+function setColorEnabled(i, on) {
+  colorSettings[i].enabled = on;
+  if (!on) colorSettings[i].dip = false;
+  renderColorList();
+  renderColorCfgUI();
+  if (linesReady) { draw(); buildGcode(); updateStats(); }
+}
+
+function updateLineCounts() {
+  palette.forEach((_, i) => {
+    const el = $('lineCount' + i);
+    if (!el) return;
+    const cnt = lines.filter(l => l.ci === i).length;
+    el.textContent = linesReady ? `${cnt.toLocaleString()} lines` : '';
+  });
+}
+
+/* ── Line generation ───────────────────────────────────── */
+function plotScale() {
+  // mm per working-image pixel
+  const usableX = num('bedW', 310) - num('xMargin', 0) * 2;
+  const usableY = num('bedH', 420) - num('yMargin', 0) * 2;
+  return Math.min(usableX / originalCanvas.width, usableY / originalCanvas.height);
+}
+
+// Walk down each column; every run of one colour becomes a line from its top to its bottom.
+function makeLines() {
+  const w = originalCanvas.width, h = originalCanvas.height;
+  const scale = plotScale();
+  const spacingPx = Math.max(0.2, num('spacing', 2)) / scale;
+  const insetPx = Math.max(0, num('penWidth', 1.5)) / 2 / scale;
+  const minLenPx = Math.max(0, num('minLen', 1)) / scale;
+  const out = [];
+
+  for (let x = spacingPx / 2; x < w; x += spacingPx) {
+    const col = Math.min(w - 1, Math.floor(x));
+    let start = 0;
+    for (let y = 1; y <= h; y++) {
+      if (y < h && colorIdx[y * w + col] === colorIdx[start * w + col]) continue;
+      // run covers pixel rows start..y-1, i.e. from edge `start` to edge `y`
+      const y0 = start + insetPx, y1 = y - insetPx;
+      if (y1 - y0 >= minLenPx && y1 > y0) out.push({ ci: colorIdx[start * w + col], x, y0, y1 });
+      start = y;
+    }
+  }
+  // Order: colour by colour (paint order), then column by column, top to bottom
+  out.sort((a, b) => a.ci - b.ci || a.x - b.x || a.y0 - b.y0);
+  return out;
+}
+
+function generateLines() {
+  if (!colorIdx) return;
+  lines = makeLines();
+  linesReady = true;
+  $('viewLines').disabled = false;
+  $('downloadBtn').disabled = false;
+  $('generateBtn').textContent = 'Regenerate lines';
+  currentView = 'lines';
+  draw();
+  buildGcode();
+  updateLineCounts();
+  renderColorCfgUI();
+  updateStats();
+}
+$('generateBtn').addEventListener('click', generateLines);
+
+// After the first generation, line settings and bed size update the lines live
+['spacing', 'penWidth', 'minLen', 'bedW', 'bedH', 'xMargin', 'yMargin'].forEach(id =>
+  $(id).addEventListener('input', () => { if (linesReady) generateLines(); }));
+['penDown', 'penUp', 'feed'].forEach(id =>
+  $(id).addEventListener('input', () => { if (linesReady) buildGcode(); }));
+
+/* ── Drawing ───────────────────────────────────────────── */
+function showCanvas(src) {
+  const pc = $('previewCanvas');
+  pc.width = src.width; pc.height = src.height;
+  pc.getContext('2d').drawImage(src, 0, 0);
+  pc.style.imageRendering = '';
+  pc.style.display = 'block';
+  $('canvasPlaceholder').style.display = 'none';
+}
+
+function drawLines() {
+  const w = originalCanvas.width, h = originalCanvas.height;
+  const k = Math.max(1, Math.min(4, Math.round(1600 / Math.max(w, h))));  // draw larger for crisp lines
+  const pc = $('previewCanvas');
+  pc.width = w * k; pc.height = h * k;
+  const ctx = pc.getContext('2d');
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  ctx.fillStyle = '#FCFAF5';                   // sheet
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = Math.max(0.3, num('penWidth', 1.5) / plotScale());
+  ctx.lineCap = 'round';
+  palette.forEach((c, ci) => {
+    if (!colorSettings[ci].enabled) return;
+    ctx.strokeStyle = rgbStr(c);
+    ctx.beginPath();
+    for (const l of lines) if (l.ci === ci) { ctx.moveTo(l.x, l.y0); ctx.lineTo(l.x, l.y1); }
+    ctx.stroke();
+  });
+  pc.style.imageRendering = 'auto';
+  pc.style.display = 'block';
+  $('canvasPlaceholder').style.display = 'none';
+}
+
+function setActiveView(id) {
+  ['viewOriginal', 'viewQuantized', 'viewLines'].forEach(v => {
+    $(v).classList.toggle('btn-primary', v === id);
+    $(v).classList.toggle('btn-ghost', v !== id);
+  });
+}
+
+function draw() {
+  if (!originalCanvas) return;
+  if (currentView === 'lines' && linesReady) { drawLines(); setActiveView('viewLines'); }
+  else if (currentView === 'quantized' && quantizedCanvas) { showCanvas(quantizedCanvas); setActiveView('viewQuantized'); }
+  else { showCanvas(originalCanvas); setActiveView('viewOriginal'); }
+}
+
+$('viewOriginal').addEventListener('click', () => { currentView = 'original'; draw(); });
+$('viewQuantized').addEventListener('click', () => { currentView = 'quantized'; draw(); });
+$('viewLines').addEventListener('click', () => { currentView = 'lines'; draw(); });
+
+function setStatus(pairs) {
+  $('statusBar').innerHTML = pairs.map(([k, v]) => `${k}: <span>${v}</span>`).join(' &nbsp;·&nbsp; ');
+}
+
+function enabledLines() { return lines.filter(l => colorSettings[l.ci]?.enabled); }
+
+function updateStats() {
+  const scale = plotScale();
+  const en = enabledLines();
+  const drawMm = en.reduce((s, l) => s + (l.y1 - l.y0) * scale, 0);
+  setStatus([
+    ['lines', en.length.toLocaleString()],
+    ['colors', colorSettings.filter(c => c.enabled).length + '/' + palette.length],
+    ['drawn', `${(drawMm / 1000).toFixed(1)} m`],
+    ['plot size', `${(originalCanvas.width * scale).toFixed(0)}×${(originalCanvas.height * scale).toFixed(0)} mm`],
+  ]);
+}
+
+/* ── G-code ────────────────────────────────────────────── */
+function applyTmpl(tmpl, vars) {
+  return tmpl.replace(/\{(\w+)\}/g, (_, k) => k in vars ? vars[k] : `{${k}}`);
+}
+
+function buildGcode() {
+  if (!linesReady) return;
+  const H = originalCanvas.height;
+  const scale = plotScale();
+  const feed = Math.round(num('feed', 3000));
+  const penDown = num('penDown', 0), penUp = num('penUp', 10);
+  const xMargin = num('xMargin', 0), yMargin = num('yMargin', 0);
+  const tStroke = $('tmplStroke').value, tChange = $('tmplColorChange').value, tDip = $('tmplDip').value;
+  const en = enabledLines();
+  const f3 = v => v.toFixed(3);
+
+  const out = [
+    '; Paintwork — generated G-code',
+    `; Colors: ${colorSettings.filter(c => c.enabled).length}  Lines: ${en.length}`,
+    `; Bed: ${num('bedW', 310)}x${num('bedH', 420)}mm  margins: X${xMargin} Y${yMargin}`,
+    `; Spacing: ${num('spacing', 2)}mm  pen width: ${num('penWidth', 1.5)}mm  min length: ${num('minLen', 1)}mm`,
+    ';',
+    ...$('tmplStart').value.split('\n'), ''
+  ];
+
+  const dip = (cs, ci, label) => {
+    out.push(`; ${label} — color ${ci + 1}`);
+    out.push(...applyTmpl(tDip, { DIP_X: f3(cs.dipX || 0), DIP_Y: f3(cs.dipY || 0), DIP_Z: f3(cs.dipZ ?? -5),
+      Z_UP: penUp.toFixed(1), FEED: feed }).split('\n'));
+  };
+
+  let curCi = -1, sinceDip = 0;
+  for (const l of en) {
+    const cs = colorSettings[l.ci];
+    if (l.ci !== curCi) {
+      const c = palette[l.ci];
+      if (curCi >= 0) out.push(...applyTmpl(tChange, { COLOR_INDEX: l.ci + 1, R: c[0], G: c[1], B: c[2], Z_UP: penUp.toFixed(1) }).split('\n'));
+      else out.push(`; --- Color ${l.ci + 1} — rgb(${c.join(',')}) ---`);
+      if (cs.dip) { dip(cs, l.ci, 'Dip'); sinceDip = 0; }
+      curCi = l.ci;
+    }
+    if (cs.dip && sinceDip >= Math.max(1, cs.dipEvery)) { dip(cs, l.ci, 'Re-dip'); sinceDip = 0; }
+    sinceDip++;
+
+    // image y grows downward, machine Y grows upward
+    const x = l.x * scale + xMargin;
+    out.push(...applyTmpl(tStroke, {
+      X1: f3(x), Y1: f3((H - l.y0) * scale + yMargin),
+      X2: f3(x), Y2: f3((H - l.y1) * scale + yMargin),
+      FEED: feed, Z_UP: penUp.toFixed(1), Z_DOWN: penDown.toFixed(1),
+    }).split('\n'));
+  }
+
+  out.push('', ...$('tmplEnd').value.split('\n'));
+  gcodeText = out.join('\n');
+
+  const codeEl = $('gcodeDisplay'), nosEl = $('gcodeLinenos');
+  codeEl.textContent = gcodeText;
+  nosEl.textContent = out.map((_, i) => i + 1).join('\n');
+
+  const enColors = colorSettings.filter(c => c.enabled).length;
+  $('gcodeStats').innerHTML = `
+    <div class="stat"><strong>${en.length.toLocaleString()}</strong><span>lines</span></div>
+    <div class="stat"><strong>${out.length.toLocaleString()}</strong><span>gcode lines</span></div>
+    <div class="stat"><strong>${Math.max(0, enColors - 1)}</strong><span>pen changes</span></div>
+    <div class="stat"><strong>${enColors}</strong><span>colors</span></div>`;
+}
+
+function clearGcodeView() {
+  $('gcodeDisplay').textContent = '; generate lines to see G-code here';
+  $('gcodeLinenos').textContent = '';
+  $('gcodeStats').innerHTML = '';
+}
+
+$('gcodeDisplay').addEventListener('scroll', () => { $('gcodeLinenos').scrollTop = $('gcodeDisplay').scrollTop; });
+['tmplStart', 'tmplEnd', 'tmplStroke', 'tmplColorChange', 'tmplDip'].forEach(id =>
+  $(id).addEventListener('input', buildGcode));
+
+$('downloadBtn').addEventListener('click', () => {
+  if (!gcodeText) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([gcodeText], { type: 'text/plain' }));
+  a.download = imageFilename.replace(/\.[^.]+$/, '') + '_paintwork.gcode';
+  a.click();
+});
+$('copyBtn').addEventListener('click', () => {
+  navigator.clipboard.writeText(gcodeText).then(() => {
+    $('copyBtn').textContent = 'Copied!';
+    setTimeout(() => { $('copyBtn').textContent = 'Copy'; }, 1500);
+  });
+});
+
+/* ── Per-colour settings (Settings page) ───────────────── */
+function renderColorCfgUI() {
+  const root = $('colorCfgList');
+  if (!palette.length) { root.innerHTML = '<div class="empty-state">posterize an image to configure color layers</div>'; return; }
+  root.innerHTML = '';
+  const grid = document.createElement('div');
+  grid.className = 'settings-grid';
+
+  palette.forEach((c, i) => {
+    const cs = colorSettings[i];
+    const cnt = lines.filter(l => l.ci === i).length;
+    const sec = document.createElement('div');
+    sec.className = 'section';
+    sec.style.opacity = cs.enabled ? '' : '0.5';
+    sec.innerHTML = `
+      <div class="section-head">
+        <span style="display:flex;align-items:center;gap:10px"><span class="swatch" style="background:${rgbStr(c)};width:16px;height:16px"></span>Color ${i + 1}</span>
+        <span class="tag push">${linesReady ? cnt.toLocaleString() + ' lines' : 'no lines yet'}</span>
+      </div>
+      <div class="section-body">
+        <div class="field-row">
+          <label class="check"><input type="checkbox" data-k="enabled" ${cs.enabled ? 'checked' : ''}>Enabled</label>
+          <label class="check"><input type="checkbox" data-k="dip" ${cs.dip ? 'checked' : ''} ${cs.enabled ? '' : 'disabled'}>Dip</label>
+        </div>
+        <div style="display:${cs.dip && cs.enabled ? 'block' : 'none'}">
+          <div class="field-row">
+            <label>X</label><input type="number" data-k="dipX" value="${cs.dipX}" step="0.1">
+            <label>Y</label><input type="number" data-k="dipY" value="${cs.dipY}" step="0.1">
+            <label>Z</label><input type="number" data-k="dipZ" value="${cs.dipZ}" step="0.1">
+          </div>
+          <div class="field-row">
+            <label>Dip every</label>
+            <input type="number" data-k="dipEvery" value="${cs.dipEvery}" min="1" step="1">
+            <span class="unit">lines</span>
+          </div>
+        </div>
+      </div>`;
+
+    sec.querySelector('[data-k=enabled]').addEventListener('change', e => setColorEnabled(i, e.target.checked));
+    sec.querySelector('[data-k=dip]').addEventListener('change', e => { cs.dip = e.target.checked; renderColorCfgUI(); buildGcode(); });
+    ['dipX', 'dipY', 'dipZ', 'dipEvery'].forEach(k => {
+      sec.querySelector(`[data-k=${k}]`).addEventListener('input', e => {
+        const v = parseFloat(e.target.value);
+        if (Number.isFinite(v)) cs[k] = k === 'dipEvery' ? Math.max(1, Math.round(v)) : v;
+        buildGcode();
+      });
+    });
+    grid.appendChild(sec);
+  });
+  root.appendChild(grid);
+}
+
+/* ── Settings file (save / load) ───────────────────────── */
+const SETTINGS_VERSION = 2;
+const FIELD_IDS = ['numColors', 'smooth', 'spacing', 'penWidth', 'minLen', 'bedW', 'bedH', 'xMargin', 'yMargin', 'feed', 'penDown', 'penUp'];
+const TMPL_IDS = ['tmplStart', 'tmplEnd', 'tmplStroke', 'tmplColorChange', 'tmplDip'];
+let pendingColorSettings = null;   // colour settings loaded before an image with the same colour count
+
+function flashSaveStatus(msg, isError) {
+  const el = $('saveStatus');
+  el.textContent = msg;
+  el.style.color = isError ? 'var(--bad)' : '';
+  el.style.borderColor = isError ? 'var(--bad)' : '';
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+$('saveSettingsBtn').addEventListener('click', () => {
+  const data = { version: SETTINGS_VERSION, savedAt: new Date().toISOString(), fields: {}, templates: {},
+    colorSettings: colorSettings.map(cs => ({ ...cs })) };
+  FIELD_IDS.forEach(id => data.fields[id] = $(id).value);
+  TMPL_IDS.forEach(id => data.templates[id] = $(id).value);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = 'paintwork_settings.json';
+  a.click();
+  flashSaveStatus('saved');
+});
+
+$('loadSettingsBtn').addEventListener('click', () => $('settingsFileInput').click());
+$('settingsFileInput').addEventListener('change', e => {
+  const file = e.target.files[0];
+  e.target.value = '';                       // allow re-loading the same file
+  if (!file) return;
+  file.text().then(txt => {
+    let s;
+    try { s = JSON.parse(txt); } catch { flashSaveStatus('invalid JSON', true); return; }
+    // version 1 files (old Paintwork) stored fields under "sliders"
+    const fields = s.fields || s.sliders;
+    if (!fields && !s.templates) { flashSaveStatus('unrecognized file', true); return; }
+    FIELD_IDS.forEach(id => { if (fields?.[id] !== undefined) $(id).value = fields[id]; });
+    $('smoothVal').textContent = $('smooth').value;
+    TMPL_IDS.forEach(id => { if (s.templates?.[id] !== undefined) $(id).value = s.templates[id]; });
+    if (s.colorSettings) { pendingColorSettings = s.colorSettings; applyPendingColorSettings(); }
+    renderColorList(); renderColorCfgUI();
+    if (linesReady) generateLines();
+    flashSaveStatus('loaded');
+  });
+});
+
+function applyPendingColorSettings() {
+  if (pendingColorSettings && pendingColorSettings.length === palette.length) {
+    colorSettings = pendingColorSettings.map(cs => ({ ...cs }));
+    pendingColorSettings = null;
+  }
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+renderColorCfgUI();
+</script>
+</body>
+</html>

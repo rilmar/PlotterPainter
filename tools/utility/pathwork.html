@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pathwork — Plotting Tools</title>
+<link rel="stylesheet" href="../tool_styles.css">
+</head>
+<body>
+
+<header>
+  <a class="back-link" href="../../index.html">
+    <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M7.5 2L3.5 6L7.5 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Back
+  </a>
+  <h1><em>Path</em>work</h1>
+  <span class="header-sub">svg → paths → sorted route → gcode</span>
+  <div class="nav-tabs">
+    <button class="nav-tab active" id="tabMain" onclick="switchTab('main')">Generator</button>
+    <button class="nav-tab" id="tabSettings" onclick="switchTab('settings')">Settings</button>
+    <button class="nav-tab" id="tabGcode" onclick="switchTab('gcode')">G-code</button>
+  </div>
+</header>
+
+<!-- MAIN PAGE -->
+<div class="page active" id="pageMain">
+
+  <aside class="sidebar">
+
+    <div class="section">
+      <div class="section-head"><span class="num">01</span> SVG</div>
+      <div class="section-body">
+        <div class="drop-zone" id="dropZone">
+          <input type="file" id="fileInput" accept=".svg,image/svg+xml">
+          <div class="drop-zone-icon">⬡</div>
+          <p><strong>Drop SVG here</strong><br>or click to browse<br><span class="drop-zone-types">SVG · paths, shapes, groups, transforms</span></p>
+          <div class="file-name" id="fileName" style="display:none"></div>
+        </div>
+        <div class="hint" id="fileHint">fills are plotted as outlines · text must be converted to paths first</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">02</span> Layers <span class="tag" id="layerTag" style="display:none"></span></div>
+      <div class="section-body">
+        <div class="empty-state" id="layerEmpty">load an SVG to see its colors</div>
+        <div class="color-list" id="layerList"></div>
+        <div class="hint" id="layerHint" style="display:none">paths are grouped by stroke color (fill if there is no stroke) · each color is plotted in one go, with a pen change between colors</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">03</span> Placement</div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Bed X mm</label>
+          <input type="number" id="bedW" min="1" max="5000" value="200" step="1">
+          <label>Y mm</label>
+          <input type="number" id="bedH" min="1" max="5000" value="150" step="1">
+        </div>
+        <div class="field-row">
+          <label>X margin</label>
+          <input type="number" id="marginX" min="0" max="500" value="5" step="1">
+          <label>Y margin</label>
+          <input type="number" id="marginY" min="0" max="500" value="5" step="1">
+        </div>
+        <div class="field-row">
+          <label>Size</label>
+          <select id="sizeMode">
+            <option value="fit" selected>fit drawing inside margins</option>
+            <option value="actual">actual size from the SVG</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label>Scale</label>
+          <input type="range" id="scalePct" min="5" max="200" value="100" step="1">
+          <span class="val-badge" id="scalePctVal">100%</span>
+        </div>
+        <div class="field-row">
+          <label>Offset X</label>
+          <input type="number" id="offsetX" value="0" step="0.5">
+          <label>Y</label>
+          <input type="number" id="offsetY" value="0" step="0.5">
+        </div>
+        <div class="hint" id="placeHint">fit centers the drawing in the margins · actual size puts the SVG page's top-left at the top-left margin · offsets are in mm, +Y moves up</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">04</span> Route</div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Order</label>
+          <select id="sortMode">
+            <option value="optimized" selected>optimized (nearest, reversible)</option>
+            <option value="nearest">nearest start point</option>
+            <option value="none">document order</option>
+          </select>
+        </div>
+        <div class="field-row">
+          <label>Join gaps</label>
+          <input type="number" id="joinDist" min="0" max="10" value="0.2" step="0.05">
+          <span class="unit">mm</span>
+        </div>
+        <div class="field-row">
+          <label>Min length</label>
+          <input type="number" id="minLen" min="0" max="50" value="0" step="0.1">
+          <span class="unit">mm</span>
+        </div>
+        <div class="field-row">
+          <label>Curve tol.</label>
+          <input type="number" id="tolerance" min="0.01" max="2" value="0.1" step="0.01">
+          <span class="unit">mm</span>
+        </div>
+        <div class="hint" id="routeHint">optimized picks the closest next path, drawing it backwards or starting a closed shape anywhere if that is closer · gaps shorter than join are drawn without lifting the pen</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head"><span class="num">05</span> Pen</div>
+      <div class="section-body">
+        <div class="field-row">
+          <label>Draw mm/min</label>
+          <input type="number" id="feedRate" min="1" max="50000" value="3000" step="100">
+        </div>
+        <div class="field-row">
+          <label>Travel mm/min</label>
+          <input type="number" id="travelFeed" min="1" max="50000" value="6000" step="100">
+        </div>
+        <div class="field-row">
+          <label>Z down</label>
+          <input type="number" id="zDown" min="-50" max="50" value="-1" step="0.1">
+          <label>Z up</label>
+          <input type="number" id="zUp" min="-50" max="50" value="5" step="0.5">
+        </div>
+        <div class="field-row">
+          <label>Z mm/min</label>
+          <input type="number" id="zFeed" min="1" max="50000" value="1000" step="100">
+        </div>
+        <div class="hint">pen up / down macros: <code id="macroSummary"></code> · edit them in <a href="#" onclick="switchTab('settings');return false" style="color:var(--accent)">Settings</a> to match your machine</div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary" id="exportBtn" disabled>Export G-code</button>
+    </div>
+
+  </aside>
+
+  <main class="main">
+    <div class="toolbar">
+      <span class="toolbar-label">View:</span>
+      <button class="btn btn-ghost" id="viewOriginal" disabled>Original</button>
+      <button class="btn btn-ghost" id="viewPaths" disabled>Paths</button>
+      <button class="btn btn-ghost" id="viewRoute" disabled>Route</button>
+      <span class="spacer"></span>
+      <span class="toolbar-label" id="svgInfo"></span>
+    </div>
+
+    <div class="canvas-area" id="canvasArea">
+      <div class="canvas-placeholder" id="canvasPlaceholder">
+        ◌ ◌ ◌<br>
+        load an SVG to begin
+      </div>
+      <canvas id="previewCanvas" style="display:none"></canvas>
+      <div class="canvas-legend" id="routeLegend" style="display:none">
+        <div class="legend-item"><span class="legend-swatch swatch-brush"></span>pen down</div>
+        <div class="legend-item"><span class="legend-swatch swatch-travel" style="border-top-color:var(--accent)"></span>travel</div>
+        <div class="legend-item"><span class="legend-dip-mark"></span>start</div>
+      </div>
+    </div>
+
+    <div class="status-bar" id="statusBar">ready</div>
+  </main>
+
+</div><!-- /pageMain -->
+
+<!-- SETTINGS PAGE -->
+<div class="settings-page" id="pageSettings">
+  <p class="settings-intro">
+    Pen up and pen down run every time the pen lifts or lowers — set them to whatever your machine needs (Z move, servo, solenoid…).
+    Variables: <code>{{Z_UP}}</code> <code>{{Z_DOWN}}</code> <code>{{Z_FEED}}</code> <code>{{FEED}}</code> <code>{{TRAVEL_FEED}}</code>
+  </p>
+
+  <div class="section">
+    <div class="section-head">Pen macro preset</div>
+    <div class="section-body">
+      <div class="field-row">
+        <label>Load preset</label>
+        <select id="macroPreset">
+          <option value="" selected>choose…</option>
+          <option value="z">Z axis (pen on a Z carriage)</option>
+          <option value="marlin">Servo · Marlin M280</option>
+          <option value="grbl">Servo · GRBL spindle PWM (M3 / M5)</option>
+        </select>
+      </div>
+      <div class="hint">a preset replaces both pen macros below · servo angles and delays are examples — tune them for your pen lift</div>
+    </div>
+  </div>
+
+  <div class="settings-grid">
+
+    <div class="section">
+      <div class="section-head">
+        Pen down
+        <span class="save-badge" id="downBadge">saved</span>
+      </div>
+      <div class="section-body">
+        <div class="gcode-label">
+          Lowers the pen
+          <span>before every stroke</span>
+        </div>
+        <textarea id="penDownGcode" rows="5" spellcheck="false"></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        Pen up
+        <span class="save-badge" id="upBadge">saved</span>
+      </div>
+      <div class="section-body">
+        <div class="gcode-label">
+          Lifts the pen
+          <span>after every stroke, before travel</span>
+        </div>
+        <textarea id="penUpGcode" rows="5" spellcheck="false"></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        Start G-code
+        <span class="save-badge" id="startBadge">saved</span>
+      </div>
+      <div class="section-body">
+        <div class="gcode-label">
+          Runs once at the top
+          <span>pen up runs right after it</span>
+        </div>
+        <textarea id="startGcode" rows="6" spellcheck="false"></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        End G-code
+        <span class="save-badge" id="endBadge">saved</span>
+      </div>
+      <div class="section-body">
+        <div class="gcode-label">
+          Runs once at the end
+          <span>the pen is already up</span>
+        </div>
+        <textarea id="endGcode" rows="6" spellcheck="false"></textarea>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        Color change
+        <span class="save-badge" id="colorBadge">saved</span>
+      </div>
+      <div class="section-body">
+        <div class="gcode-label">
+          Before each color layer
+          <span>only when 2+ colors are on</span>
+        </div>
+        <textarea id="colorChangeGcode" rows="4" spellcheck="false"></textarea>
+        <div class="hint">extra variables: <code>{{COLOR_INDEX}}</code> (1-based) <code>{{COLOR}}</code> (hex)</div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">G-code options</div>
+      <div class="section-body">
+        <div class="gcode-label">Coordinate precision (decimal places)</div>
+        <div class="field-row">
+          <input type="number" id="coordPrecision" min="1" max="6" value="3" step="1">
+          <span class="unit">decimals</span>
+        </div>
+        <div class="gcode-label" style="margin-top:14px">Comment style</div>
+        <div class="field-row">
+          <select id="commentStyle">
+            <option value="semicolon" selected>; semicolon</option>
+            <option value="paren">( parens )</option>
+            <option value="none">none</option>
+          </select>
+        </div>
+        <div class="gcode-label" style="margin-top:14px">Travel moves</div>
+        <div class="field-row">
+          <select id="travelCmd">
+            <option value="G0" selected>G0 rapid</option>
+            <option value="G1">G1 at travel speed</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="saveSettings()">Save Settings</button>
+    <button class="btn btn-ghost" onclick="resetSettings()">Reset to Defaults</button>
+  </div>
+  <div class="hint" style="margin-top:-16px">saving also remembers the bed size, margins, speeds and Z heights from the Generator</div>
+
+</div><!-- /pageSettings -->
+
+<!-- G-CODE PAGE -->
+<div class="gcode-page" id="pageGcode">
+  <div class="btn-row split">
+    <span class="toolbar-label">output preview</span>
+    <button class="btn btn-ghost" id="copyBtn">Copy</button>
+  </div>
+  <div class="section">
+    <div class="stats-row" id="gcodeStats" style="border-top:0"></div>
+  </div>
+  <div class="gcode-viewer" id="gcodeViewer">
+    <div class="gcode-viewer-inner">
+      <div class="gcode-linenos" id="gcodeLinenos"></div>
+      <div class="gcode-code" id="gcodeDisplay">; load an SVG to see G-code here</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+// Read a number field, falling back only when it is empty or invalid (0 is a valid value)
+const num = (id, d) => { const v = parseFloat($(id).value); return Number.isFinite(v) ? v : d; };
+
+/* ── State ─────────────────────────────────────────────── */
+let svgFilename = '';
+let srcDoc = null;          // parsed SVG (for the Original view)
+let page = null;            // { w, h } page size in mm, { vb } viewBox in user units
+let shapes = [];            // { gi, subs: [{ x0, y0, segs, closed }], bbox } in page mm, y down
+let groups = [];            // { hex, rgb, count, enabled }
+let plan = null;            // routed paths in bed mm (y down) + stats
+let currentView = 'paths';
+let gcodeLines = [];
+
+/* ── Tabs ──────────────────────────────────────────────── */
+function switchTab(tab) {
+  ['main', 'settings', 'gcode'].forEach(t => {
+    const id = t[0].toUpperCase() + t.slice(1);
+    $('page' + id).classList.toggle('active', t === tab);
+    $('tab' + id).classList.toggle('active', t === tab);
+  });
+  if (tab === 'gcode') renderGcodePage();
+  if (tab === 'main') draw();
+}
+
+/* ── Settings persistence ──────────────────────────────── */
+const PRESETS = {
+  z: {
+    penDownGcode: 'G1 Z{{Z_DOWN}} F{{Z_FEED}} ; pen down',
+    penUpGcode: 'G1 Z{{Z_UP}} F{{Z_FEED}} ; pen up',
+  },
+  marlin: {
+    penDownGcode: 'M400 ; finish moves\nM280 P0 S30 ; servo: pen down\nG4 P150 ; wait for the pen',
+    penUpGcode: 'M400 ; finish moves\nM280 P0 S90 ; servo: pen up\nG4 P150 ; wait for the pen',
+  },
+  grbl: {
+    penDownGcode: 'M3 S1000 ; servo: pen down\nG4 P0.15 ; wait (seconds)',
+    penUpGcode: 'M5 ; servo: pen up\nG4 P0.15 ; wait (seconds)',
+  },
+};
+
+const DEFAULTS = {
+  penDownGcode: PRESETS.z.penDownGcode,
+  penUpGcode: PRESETS.z.penUpGcode,
+  startGcode: 'G21 ; mm units\nG90 ; absolute positioning\nG28 ; home all axes',
+  endGcode: 'G0 X0 Y0 ; back to origin\nM84 ; disable motors',
+  colorChangeGcode: 'M0 ; pause — load pen {{COLOR_INDEX}} ({{COLOR}})',
+  coordPrecision: '3',
+  commentStyle: 'semicolon',
+  travelCmd: 'G0',
+  // Generator fields remembered with the settings
+  bedW: '200', bedH: '150', marginX: '5', marginY: '5',
+  feedRate: '3000', travelFeed: '6000', zDown: '-1', zUp: '5', zFeed: '1000',
+};
+const SETTING_IDS = Object.keys(DEFAULTS);
+const STORE_KEY = 'pathwork_settings';
+
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(STORE_KEY) || '{}'); } catch { s = {}; }
+  SETTING_IDS.forEach(id => { $(id).value = s[id] ?? DEFAULTS[id]; });
+  ['commentStyle', 'travelCmd'].forEach(id => { if (!$(id).value) $(id).value = DEFAULTS[id]; });
+  updateMacroSummary();
+}
+
+function saveSettings() {
+  const s = {};
+  SETTING_IDS.forEach(id => { s[id] = $(id).value; });
+  localStorage.setItem(STORE_KEY, JSON.stringify(s));
+  ['downBadge', 'upBadge', 'startBadge', 'endBadge', 'colorBadge'].forEach(id => {
+    $(id).classList.add('show');
+    setTimeout(() => $(id).classList.remove('show'), 1800);
+  });
+}
+
+function resetSettings() {
+  if (!confirm('Reset all settings to defaults?')) return;
+  localStorage.removeItem(STORE_KEY);
+  loadSettings();
+  update();
+}
+
+$('macroPreset').addEventListener('change', () => {
+  const p = PRESETS[$('macroPreset').value];
+  if (p) {
+    $('penDownGcode').value = p.penDownGcode;
+    $('penUpGcode').value = p.penUpGcode;
+    updateMacroSummary();
+    invalidateGcode();
+  }
+  $('macroPreset').value = '';
+});
+
+function updateMacroSummary() {
+  // first line that actually moves the pen (skip waits and syncs)
+  const first = id => {
+    const ls = $(id).value.split('\n').map(l => l.replace(/;.*$|\(.*?\)/g, '').trim()).filter(Boolean);
+    return ls.find(l => !/^(M400|G4)\b/i.test(l)) || ls[0] || '(empty)';
+  };
+  $('macroSummary').textContent = `${first('penDownGcode')} / ${first('penUpGcode')}`;
+}
+
+function applyVars(str, vars) {
+  return str.replace(/\{\{(\w+)\}\}/g, (m, k) => k in vars ? vars[k] : m);
+}
+
+function makeComment(text, style) {
+  if (style === 'none') return '';
+  if (style === 'paren') return `(${text.replace(/[()]/g, '')})`;
+  return `; ${text}`;
+}
+
+loadSettings();
+
+/* ── File loading ──────────────────────────────────────── */
+const dropZone = $('dropZone');
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  if (e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+});
+$('fileInput').addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  if (!/\.svg$/i.test(file.name) && file.type !== 'image/svg+xml') {
+    setStatus([['error', 'please load an .svg file']]);
+    return;
+  }
+  file.text().then(text => loadSVGText(text, file.name));
+}
+
+function loadSVGText(text, name) {
+  const parsed = new DOMParser().parseFromString(text, 'image/svg+xml');
+  if (parsed.querySelector('parsererror') || parsed.documentElement.localName !== 'svg') {
+    setStatus([['error', 'this file is not a valid SVG']]);
+    return;
+  }
+  svgFilename = name;
+  srcDoc = parsed;
+  let res;
+  try { res = extractSVG(parsed); }
+  catch (ex) { setStatus([['error', 'could not read the SVG: ' + ex.message]]); return; }
+  ({ page, shapes, groups } = res);
+
+  $('fileName').textContent = name;
+  $('fileName').style.display = '';
+  dropZone.classList.add('loaded');
+  const notes = [];
+  if (res.skipped.text) notes.push(`${res.skipped.text} text element${res.skipped.text > 1 ? 's' : ''} skipped — convert text to paths first`);
+  if (res.skipped.image) notes.push(`${res.skipped.image} embedded image${res.skipped.image > 1 ? 's' : ''} skipped`);
+  if (!shapes.length) notes.push('no drawable shapes found');
+  $('fileHint').textContent = notes.length ? notes.join(' · ') : 'fills are plotted as outlines · text must be converted to paths first';
+  $('fileHint').style.color = notes.length ? 'var(--accent)' : '';
+  $('svgInfo').textContent = `page ${page.w.toFixed(1)}×${page.h.toFixed(1)} mm · ${shapes.length} shapes`;
+
+  renderLayers();
+  ['viewOriginal', 'viewPaths', 'viewRoute', 'exportBtn'].forEach(id => $(id).disabled = !shapes.length);
+  $('viewOriginal').disabled = false;
+  currentView = 'paths';
+  update();
+}
+
+/* ── SVG → geometry ────────────────────────────────────── */
+const PX_MM = 25.4 / 96;
+const UNIT_MM = { '': PX_MM, px: PX_MM, mm: 1, cm: 10, q: 0.25, in: 25.4, pt: 25.4 / 72, pc: 25.4 / 6 };
+const GEOM = new Set(['path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse']);
+// Content inside these is never drawn directly
+const NON_RENDERED = new Set(['defs', 'clippath', 'mask', 'symbol', 'marker', 'pattern', 'lineargradient',
+  'radialgradient', 'filter', 'metadata', 'title', 'desc', 'style', 'script', 'foreignobject']);
+const NUM_RE = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
+
+function lengthToMm(str) {
+  const m = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([a-z%]*)\s*$/i.exec(str || '');
+  if (!m) return null;
+  const u = m[2].toLowerCase();
+  if (!(u in UNIT_MM)) return null;          // %, em… → unknown
+  const v = parseFloat(m[1]) * UNIT_MM[u];
+  return v > 0 ? v : null;
+}
+
+const attrNum = (el, name, d = 0) => { const v = parseFloat(el.getAttribute(name)); return Number.isFinite(v) ? v : d; };
+
+// 2D affine matrices as [a, b, c, d, e, f]
+const IDENT = [1, 0, 0, 1, 0, 0];
+function mul(m, n) {
+  return [m[0]*n[0] + m[2]*n[1], m[1]*n[0] + m[3]*n[1], m[0]*n[2] + m[2]*n[3],
+          m[1]*n[2] + m[3]*n[3], m[0]*n[4] + m[2]*n[5] + m[4], m[1]*n[4] + m[3]*n[5] + m[5]];
+}
+
+function parseTransform(str) {
+  let m = IDENT;
+  if (!str) return m;
+  const re = /(matrix|translate|scale|rotate|skewX|skewY)\s*\(([^)]*)\)/g;
+  let t;
+  while ((t = re.exec(str))) {
+    const a = (t[2].match(NUM_RE) || []).map(Number);
+    let n = IDENT;
+    switch (t[1]) {
+      case 'matrix': if (a.length === 6) n = a; break;
+      case 'translate': n = [1, 0, 0, 1, a[0] || 0, a[1] || 0]; break;
+      case 'scale': n = [a[0] ?? 1, 0, 0, a[1] ?? a[0] ?? 1, 0, 0]; break;
+      case 'rotate': {
+        const r = (a[0] || 0) * Math.PI / 180, c = Math.cos(r), s = Math.sin(r);
+        n = [c, s, -s, c, 0, 0];
+        if (a.length >= 3) n = mul(mul([1, 0, 0, 1, a[1], a[2]], n), [1, 0, 0, 1, -a[1], -a[2]]);
+        break;
+      }
+      case 'skewX': n = [1, 0, Math.tan((a[0] || 0) * Math.PI / 180), 1, 0, 0]; break;
+      case 'skewY': n = [1, Math.tan((a[0] || 0) * Math.PI / 180), 0, 1, 0, 0]; break;
+    }
+    m = mul(m, n);
+  }
+  return m;
+}
+
+// Replace every <use> with a <g> holding a copy of what it points at
+function expandUses(doc) {
+  const XLINK = 'http://www.w3.org/1999/xlink';
+  let budget = 20000;
+  for (let pass = 0; pass < 8; pass++) {
+    const uses = [...doc.getElementsByTagName('use')];
+    if (!uses.length) break;
+    for (const use of uses) {
+      const href = use.getAttribute('href') || use.getAttributeNS(XLINK, 'href') || '';
+      const target = href.startsWith('#') ? doc.getElementById(href.slice(1)) : null;
+      if (!target || target.contains(use) || budget-- <= 0) { use.remove(); continue; }
+      const g = doc.createElementNS('http://www.w3.org/2000/svg', 'g');
+      for (const at of [...use.attributes]) {
+        if (!['x', 'y', 'width', 'height', 'href', 'xlink:href', 'transform'].includes(at.name)) g.setAttribute(at.name, at.value);
+      }
+      g.setAttribute('transform', `${use.getAttribute('transform') || ''} translate(${attrNum(use, 'x')},${attrNum(use, 'y')})`);
+      if (target.localName === 'symbol') {
+        for (const child of target.childNodes) g.appendChild(child.cloneNode(true));
+      } else {
+        const copy = target.cloneNode(true);
+        copy.removeAttribute('id');
+        g.appendChild(copy);
+      }
+      use.replaceWith(g);
+    }
+  }
+}
+
+function shapeToD(el) {
+  switch (el.localName) {
+    case 'path': return el.getAttribute('d') || '';
+    case 'line':
+      return `M${attrNum(el, 'x1')},${attrNum(el, 'y1')}L${attrNum(el, 'x2')},${attrNum(el, 'y2')}`;
+    case 'polyline':
+    case 'polygon': {
+      const p = (el.getAttribute('points') || '').match(NUM_RE) || [];
+      if (p.length < 4) return '';
+      let d = `M${p[0]},${p[1]}`;
+      for (let i = 2; i + 1 < p.length; i += 2) d += `L${p[i]},${p[i+1]}`;
+      return el.localName === 'polygon' ? d + 'Z' : d;
+    }
+    case 'rect': {
+      const x = attrNum(el, 'x'), y = attrNum(el, 'y'), w = attrNum(el, 'width'), h = attrNum(el, 'height');
+      if (w <= 0 || h <= 0) return '';
+      let rx = parseFloat(el.getAttribute('rx')), ry = parseFloat(el.getAttribute('ry'));
+      if (!(rx > 0)) rx = ry > 0 ? ry : 0;
+      if (!(ry > 0)) ry = rx;
+      rx = Math.min(rx, w / 2); ry = Math.min(ry, h / 2);
+      if (!rx || !ry) return `M${x},${y}H${x+w}V${y+h}H${x}Z`;
+      return `M${x+rx},${y}H${x+w-rx}A${rx},${ry} 0 0 1 ${x+w},${y+ry}V${y+h-ry}A${rx},${ry} 0 0 1 ${x+w-rx},${y+h}` +
+             `H${x+rx}A${rx},${ry} 0 0 1 ${x},${y+h-ry}V${y+ry}A${rx},${ry} 0 0 1 ${x+rx},${y}Z`;
+    }
+    case 'circle':
+    case 'ellipse': {
+      const cx = attrNum(el, 'cx'), cy = attrNum(el, 'cy');
+      const rx = el.localName === 'circle' ? attrNum(el, 'r') : attrNum(el, 'rx');
+      const ry = el.localName === 'circle' ? rx : attrNum(el, 'ry');
+      if (rx <= 0 || ry <= 0) return '';
+      return `M${cx+rx},${cy}A${rx},${ry} 0 1 1 ${cx-rx},${cy}A${rx},${ry} 0 1 1 ${cx+rx},${cy}Z`;
+    }
+  }
+  return '';
+}
+
+// Elliptical arc (SVG endpoint form) → cubic Béziers, so affine transforms stay exact
+function arcToCubics(x1, y1, rx, ry, phiDeg, fa, fs, x2, y2) {
+  if (x1 === x2 && y1 === y2) return [];
+  rx = Math.abs(rx); ry = Math.abs(ry);
+  if (!rx || !ry) return [['L', x2, y2]];
+  const phi = phiDeg * Math.PI / 180, cos = Math.cos(phi), sin = Math.sin(phi);
+  const dx = (x1 - x2) / 2, dy = (y1 - y2) / 2;
+  const x1p = cos * dx + sin * dy, y1p = -sin * dx + cos * dy;
+  const lam = x1p * x1p / (rx * rx) + y1p * y1p / (ry * ry);
+  if (lam > 1) { rx *= Math.sqrt(lam); ry *= Math.sqrt(lam); }
+  const num_ = rx*rx*ry*ry - rx*rx*y1p*y1p - ry*ry*x1p*x1p;
+  const den = rx*rx*y1p*y1p + ry*ry*x1p*x1p;
+  let co = Math.sqrt(Math.max(0, num_ / den));
+  if (fa === fs) co = -co;
+  const cxp = co * rx * y1p / ry, cyp = -co * ry * x1p / rx;
+  const cx = cos * cxp - sin * cyp + (x1 + x2) / 2, cy = sin * cxp + cos * cyp + (y1 + y2) / 2;
+  const ang = (ux, uy, vx, vy) => Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+  const ux = (x1p - cxp) / rx, uy = (y1p - cyp) / ry;
+  const t1 = ang(1, 0, ux, uy);
+  let dt = ang(ux, uy, (-x1p - cxp) / rx, (-y1p - cyp) / ry);
+  if (!fs && dt > 0) dt -= 2 * Math.PI;
+  else if (fs && dt < 0) dt += 2 * Math.PI;
+  const n = Math.max(1, Math.ceil(Math.abs(dt) / (Math.PI / 2) - 1e-9));
+  const d = dt / n, k = 4 / 3 * Math.tan(d / 4);
+  const P = (px, py) => [cx + cos * rx * px - sin * ry * py, cy + sin * rx * px + cos * ry * py];
+  const out = [];
+  for (let i = 0, t = t1; i < n; i++, t += d) {
+    const c1 = Math.cos(t), s1 = Math.sin(t), c2 = Math.cos(t + d), s2 = Math.sin(t + d);
+    const a = P(c1 - k * s1, s1 + k * c1), b = P(c2 + k * s2, s2 - k * c2);
+    const e = i === n - 1 ? [x2, y2] : P(c2, s2);
+    out.push(['C', a[0], a[1], b[0], b[1], e[0], e[1]]);
+  }
+  return out;
+}
+
+// Path data → subpaths of absolute L / Q / C segments
+function parsePathD(d) {
+  const toks = d.match(/[MmLlHhVvCcSsQqTtAaZz]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g) || [];
+  const isCmd = t => /^[a-z]$/i.test(t);
+  const subs = [];
+  let i = 0, cmd = null, cur = null;
+  let x = 0, y = 0, sx = 0, sy = 0, lcx = null, lcy = null, lqx = null, lqy = null, prev = '';
+  const have = k => { for (let j = 0; j < k; j++) if (i + j >= toks.length || isCmd(toks[i + j])) return false; return true; };
+  const n = () => parseFloat(toks[i++]);
+  // Arc flags may be packed together ("a1 1 0 0120 0")
+  const flag = () => {
+    const t = toks[i];
+    if (t.length > 1 && (t[0] === '0' || t[0] === '1')) { toks[i] = t.slice(1); return t[0] === '1'; }
+    i++; return parseFloat(t) !== 0;
+  };
+  const ensure = () => { if (!cur) { cur = { x0: x, y0: y, segs: [], closed: false }; subs.push(cur); } };
+
+  while (i < toks.length) {
+    if (isCmd(toks[i])) cmd = toks[i++];
+    else if (!cmd) { i++; continue; }
+    const C = cmd.toUpperCase(), rel = cmd !== C;
+    const ox = rel ? x : 0, oy = rel ? y : 0;
+
+    if (C === 'Z') {
+      if (cur) {
+        if (Math.hypot(x - sx, y - sy) > 1e-9) cur.segs.push(['L', sx, sy]);
+        cur.closed = true;
+      }
+      x = sx; y = sy; cur = null; cmd = null; prev = 'Z';
+      continue;
+    }
+    const need = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 3 }[C];
+    if (!need || !have(need)) { cmd = null; continue; }
+
+    if (C === 'M') {
+      x = n() + ox; y = n() + oy; sx = x; sy = y;
+      cur = { x0: x, y0: y, segs: [], closed: false }; subs.push(cur);
+      cmd = rel ? 'l' : 'L';                         // extra pairs after M are lines
+    } else if (C === 'L') { ensure(); x = n() + ox; y = n() + oy; cur.segs.push(['L', x, y]); }
+    else if (C === 'H') { ensure(); x = n() + ox; cur.segs.push(['L', x, y]); }
+    else if (C === 'V') { ensure(); y = n() + oy; cur.segs.push(['L', x, y]); }
+    else if (C === 'C' || C === 'S') {
+      ensure();
+      let c1x, c1y;
+      if (C === 'C') { c1x = n() + ox; c1y = n() + oy; }
+      else if ('CS'.includes(prev) && lcx !== null) { c1x = 2 * x - lcx; c1y = 2 * y - lcy; }
+      else { c1x = x; c1y = y; }
+      const c2x = n() + ox, c2y = n() + oy, ex = n() + ox, ey = n() + oy;
+      cur.segs.push(['C', c1x, c1y, c2x, c2y, ex, ey]);
+      lcx = c2x; lcy = c2y; x = ex; y = ey;
+    } else if (C === 'Q' || C === 'T') {
+      ensure();
+      let qx, qy;
+      if (C === 'Q') { qx = n() + ox; qy = n() + oy; }
+      else if ('QT'.includes(prev) && lqx !== null) { qx = 2 * x - lqx; qy = 2 * y - lqy; }
+      else { qx = x; qy = y; }
+      const ex = n() + ox, ey = n() + oy;
+      cur.segs.push(['Q', qx, qy, ex, ey]);
+      lqx = qx; lqy = qy; x = ex; y = ey;
+    } else if (C === 'A') {
+      ensure();
+      const rx = n(), ry = n(), rot = n();
+      if (i >= toks.length || isCmd(toks[i])) { cmd = null; continue; }
+      const fa = flag();
+      if (i >= toks.length || isCmd(toks[i])) { cmd = null; continue; }
+      const fs = flag();
+      if (!have(2)) { cmd = null; continue; }
+      const ex = n() + ox, ey = n() + oy;
+      cur.segs.push(...arcToCubics(x, y, rx, ry, rot, fa, fs, ex, ey));
+      x = ex; y = ey;
+    }
+    prev = C;
+  }
+  return subs.filter(s => s.segs.length);
+}
+
+function transformSub(s, m) {
+  const P = (px, py) => [m[0] * px + m[2] * py + m[4], m[1] * px + m[3] * py + m[5]];
+  const [x0, y0] = P(s.x0, s.y0);
+  const segs = s.segs.map(seg => {
+    const out = [seg[0]];
+    for (let k = 1; k < seg.length; k += 2) out.push(...P(seg[k], seg[k + 1]));
+    return out;
+  });
+  return { x0, y0, segs, closed: s.closed };
+}
+
+// Subpath → polyline with at most `tol` deviation from the true curve
+function flatten(s, tol) {
+  const pts = [[s.x0, s.y0]];
+  let px = s.x0, py = s.y0;
+  const push = (x, y) => { const l = pts[pts.length - 1]; if (Math.abs(l[0] - x) > 1e-9 || Math.abs(l[1] - y) > 1e-9) pts.push([x, y]); };
+  for (const g of s.segs) {
+    if (g[0] === 'L') { push(g[1], g[2]); px = g[1]; py = g[2]; continue; }
+    if (g[0] === 'Q') {
+      const [, qx, qy, ex, ey] = g;
+      const dd = Math.hypot(px - 2 * qx + ex, py - 2 * qy + ey);
+      const n = Math.min(500, Math.max(1, Math.ceil(Math.sqrt(dd / (4 * tol)))));
+      for (let k = 1; k <= n; k++) {
+        const t = k / n, u = 1 - t;
+        push(u*u*px + 2*u*t*qx + t*t*ex, u*u*py + 2*u*t*qy + t*t*ey);
+      }
+      px = ex; py = ey; continue;
+    }
+    const [, ax, ay, bx, by, ex, ey] = g;
+    const dd = Math.max(Math.hypot(px - 2 * ax + bx, py - 2 * ay + by), Math.hypot(ax - 2 * bx + ex, ay - 2 * by + ey));
+    const n = Math.min(1000, Math.max(1, Math.ceil(Math.sqrt(0.75 * dd / tol))));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, u = 1 - t;
+      push(u*u*u*px + 3*u*u*t*ax + 3*u*t*t*bx + t*t*t*ex, u*u*u*py + 3*u*u*t*ay + 3*u*t*t*by + t*t*t*ey);
+    }
+    px = ex; py = ey;
+  }
+  return pts;
+}
+
+function parseColor(str) {
+  if (!str || str === 'none' || str === 'transparent') return null;
+  if (str.startsWith('url')) return [42, 37, 33];       // gradients/patterns → ink
+  const m = str.match(/[\d.]+/g);
+  if (!m || m.length < 3) return null;
+  if (m.length >= 4 && parseFloat(m[3]) === 0) return null;
+  return m.slice(0, 3).map(v => Math.round(parseFloat(v)));
+}
+const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+
+function extractSVG(doc) {
+  const root = doc.documentElement;
+  expandUses(doc);
+
+  // Page size and how many mm one user unit is
+  let vb = (root.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length !== 4 || vb.some(v => !Number.isFinite(v)) || vb[2] <= 0 || vb[3] <= 0) vb = null;
+  const wMm = lengthToMm(root.getAttribute('width')), hMm = lengthToMm(root.getAttribute('height'));
+  const mmPerUnit = vb ? (wMm ? wMm / vb[2] : hMm ? hMm / vb[3] : PX_MM) : PX_MM;
+  const ox = vb ? vb[0] : 0, oy = vb ? vb[1] : 0;
+  const base = [mmPerUnit, 0, 0, mmPerUnit, -ox * mmPerUnit, -oy * mmPerUnit];
+
+  // Attach a copy briefly so CSS (<style>, classes) resolves to computed colors and visibility
+  const host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.cssText = 'position:fixed;left:-100000px;top:0;width:10px;height:10px;overflow:hidden;pointer-events:none';
+  const live = document.importNode(root, true);
+  host.appendChild(live);
+  document.body.appendChild(host);
+
+  const info = new Map([[live, { hidden: false, m: base }]]);
+  const infoOf = el => {
+    if (info.has(el)) return info.get(el);
+    const p = el.parentElement ? infoOf(el.parentElement) : { hidden: true, m: base };
+    const name = el.localName.toLowerCase();
+    let m = mul(p.m, parseTransform(el.getAttribute('transform')));
+    if (name === 'svg') m = mul(m, [1, 0, 0, 1, attrNum(el, 'x'), attrNum(el, 'y')]);   // nested viewport
+    const r = { hidden: p.hidden || NON_RENDERED.has(name) || getComputedStyle(el).display === 'none', m };
+    info.set(el, r);
+    return r;
+  };
+
+  const out = [], groupMap = new Map(), gList = [], skipped = { text: 0, image: 0 };
+  try {
+    for (const el of live.querySelectorAll('*')) {
+      const name = el.localName.toLowerCase();
+      if (name === 'text' || name === 'image') { if (!infoOf(el).hidden) skipped[name]++; continue; }
+      if (!GEOM.has(name)) continue;
+      const inf = infoOf(el);
+      if (inf.hidden) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.visibility === 'collapse') continue;
+      const d = shapeToD(el);
+      if (!d) continue;
+      const subs = parsePathD(d).map(s => transformSub(s, inf.m));
+      if (!subs.length) continue;
+
+      const rgb = parseColor(cs.stroke) || parseColor(cs.fill) || [0, 0, 0];
+      const key = hex(rgb);
+      if (!groupMap.has(key)) { groupMap.set(key, gList.length); gList.push({ hex: key, rgb, count: 0, enabled: true }); }
+      const gi = groupMap.get(key);
+      gList[gi].count++;
+
+      const bbox = [Infinity, Infinity, -Infinity, -Infinity];
+      for (const s of subs) for (const [x, y] of flatten(s, 0.05)) {
+        if (x < bbox[0]) bbox[0] = x; if (y < bbox[1]) bbox[1] = y;
+        if (x > bbox[2]) bbox[2] = x; if (y > bbox[3]) bbox[3] = y;
+      }
+      out.push({ gi, subs, bbox });
+    }
+  } finally {
+    host.remove();                          // also drops the SVG's <style> rules from this page
+  }
+
+  // Page in mm; without a size, use the drawing's own extent
+  let w = vb ? vb[2] * mmPerUnit : wMm, h = vb ? vb[3] * mmPerUnit : hMm;
+  if (!w || !h) {
+    const ext = out.reduce((e, s) => [Math.max(e[0], s.bbox[2]), Math.max(e[1], s.bbox[3])], [1, 1]);
+    w = w || ext[0]; h = h || ext[1];
+  }
+  return { page: { w, h, vb: vb || [0, 0, w / mmPerUnit, h / mmPerUnit] }, shapes: out, groups: gList, skipped };
+}
+
+/* ── Layers UI ─────────────────────────────────────────── */
+function renderLayers() {
+  const root = $('layerList');
+  root.innerHTML = '';
+  $('layerEmpty').style.display = groups.length ? 'none' : '';
+  $('layerHint').style.display = groups.length ? '' : 'none';
+  $('layerTag').style.display = groups.length ? '' : 'none';
+  $('layerTag').textContent = `${groups.filter(g => g.enabled).length}/${groups.length} on`;
+  groups.forEach((g, i) => {
+    const row = document.createElement('label');
+    row.className = 'color-item check';
+    row.title = 'Plot this color';
+    row.style.opacity = g.enabled ? '' : '0.5';
+    row.innerHTML = `
+      <div class="swatch" style="background:${g.hex}"></div>
+      <span class="color-meta">${i + 1} · ${g.hex} · ${g.count} shape${g.count > 1 ? 's' : ''}</span>
+      <input type="checkbox" ${g.enabled ? 'checked' : ''}>`;
+    row.querySelector('input').addEventListener('change', e => {
+      g.enabled = e.target.checked;
+      renderLayers();
+      update();
+    });
+    root.appendChild(row);
+  });
+}
+
+/* ── Placement ─────────────────────────────────────────── */
+// Maps page mm (y down) to bed mm (y down, origin at the top-left of the bed)
+function layout() {
+  const bedW = num('bedW', 200), bedH = num('bedH', 150);
+  const mX = num('marginX', 0), mY = num('marginY', 0);
+  const uw = Math.max(1, bedW - 2 * mX), uh = Math.max(1, bedH - 2 * mY);
+  const k = num('scalePct', 100) / 100;
+  let s, tx, ty;
+  if ($('sizeMode').value === 'fit') {
+    const b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const sh of shapes) {
+      if (!groups[sh.gi].enabled) continue;
+      b[0] = Math.min(b[0], sh.bbox[0]); b[1] = Math.min(b[1], sh.bbox[1]);
+      b[2] = Math.max(b[2], sh.bbox[2]); b[3] = Math.max(b[3], sh.bbox[3]);
+    }
+    if (!Number.isFinite(b[0])) { b[0] = 0; b[1] = 0; b[2] = page.w; b[3] = page.h; }
+    const bw = Math.max(1e-6, b[2] - b[0]), bh = Math.max(1e-6, b[3] - b[1]);
+    s = Math.min(uw / bw, uh / bh) * k;
+    tx = mX + (uw - bw * s) / 2 - b[0] * s;
+    ty = mY + (uh - bh * s) / 2 - b[1] * s;
+  } else {
+    s = k; tx = mX; ty = mY;
+  }
+  tx += num('offsetX', 0);
+  ty -= num('offsetY', 0);                  // +Y is up on the machine
+  return { s, tx, ty, bedW, bedH, mX, mY };
+}
+
+/* ── Route planning ────────────────────────────────────── */
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const polyLen = pts => { let l = 0; for (let i = 1; i < pts.length; i++) l += dist(pts[i - 1], pts[i]); return l; };
+
+// Greedy nearest-neighbour route through `paths`, starting at `start`.
+// optimized: a path may be drawn backwards, and a closed path may start at any vertex.
+function orderPaths(paths, mode, start) {
+  if (mode === 'none' || paths.length < 2) return paths.map(p => p.pts);
+  const flex = mode === 'optimized';
+  const cands = [];                          // [x, y, pathIndex, kind: 0 start · 1 end · 2 loop vertex]
+  paths.forEach((p, i) => {
+    const n = p.pts.length;
+    if (flex && p.closed && n > 3) {
+      const step = Math.max(1, Math.floor((n - 1) / 48));
+      for (let v = 0; v < n - 1; v += step) cands.push([p.pts[v][0], p.pts[v][1], i, 2]);
+    } else {
+      cands.push([p.pts[0][0], p.pts[0][1], i, 0]);
+      if (flex) cands.push([p.pts[n - 1][0], p.pts[n - 1][1], i, 1]);
+    }
+  });
+
+  // Bucket grid so each lookup only scans nearby candidates
+  let x0 = start[0], y0 = start[1], x1 = start[0], y1 = start[1];
+  for (const c of cands) { x0 = Math.min(x0, c[0]); y0 = Math.min(y0, c[1]); x1 = Math.max(x1, c[0]); y1 = Math.max(y1, c[1]); }
+  const W = Math.max(x1 - x0, 1e-3), H = Math.max(y1 - y0, 1e-3);
+  const cell = Math.max(Math.sqrt(W * H / cands.length) * 1.5, W / 1024, H / 1024, 1e-3);
+  const gw = Math.floor(W / cell) + 1, gh = Math.floor(H / cell) + 1;
+  const grid = Array.from({ length: gw * gh }, () => []);
+  for (const c of cands) grid[Math.floor((c[1] - y0) / cell) * gw + Math.floor((c[0] - x0) / cell)].push(c);
+
+  const used = new Uint8Array(paths.length);
+  const out = [];
+  let cx = start[0], cy = start[1];
+  for (let k = 0; k < paths.length; k++) {
+    const gx = Math.min(gw - 1, Math.max(0, Math.floor((cx - x0) / cell)));
+    const gy = Math.min(gh - 1, Math.max(0, Math.floor((cy - y0) / cell)));
+    let best = null, bd = Infinity;
+    const maxR = Math.max(gw, gh);
+    for (let r = 0; r <= maxR; r++) {
+      if (best && (r - 1) * cell > Math.sqrt(bd)) break;     // nothing in this ring can be closer
+      for (let yy = gy - r; yy <= gy + r; yy++) {
+        if (yy < 0 || yy >= gh) continue;
+        const edge = yy === gy - r || yy === gy + r;
+        for (let xx = gx - r; xx <= gx + r; xx += edge ? 1 : 2 * r || 1) {
+          if (xx < 0 || xx >= gw) continue;
+          const bucket = grid[yy * gw + xx];
+          let w = 0;
+          for (const c of bucket) {
+            if (used[c[2]]) continue;              // drop candidates of drawn paths as we go
+            bucket[w++] = c;
+            const d = (c[0] - cx) ** 2 + (c[1] - cy) ** 2;
+            if (d < bd) { bd = d; best = c; }
+          }
+          bucket.length = w;
+        }
+      }
+    }
+    if (!best) break;
+    used[best[2]] = 1;
+    const p = paths[best[2]];
+    let pts = p.pts;
+    if (best[3] === 1) pts = pts.slice().reverse();
+    else if (best[3] === 2) {
+      // start the loop at its vertex closest to the pen
+      const ring = pts.slice(0, -1);
+      let bv = 0, bvd = Infinity;
+      ring.forEach((q, v) => { const d = (q[0] - cx) ** 2 + (q[1] - cy) ** 2; if (d < bvd) { bvd = d; bv = v; } });
+      pts = ring.slice(bv).concat(ring.slice(0, bv));
+      pts.push(pts[0]);
+    }
+    out.push(pts);
+    [cx, cy] = pts[pts.length - 1];
+  }
+  return out;
+}
+
+// Pen travel for a route, counting gaps under `join` as drawn
+function routeStats(layers, start, join) {
+  let pos = start, travel = 0, drawn = 0, lifts = 0, down = false;
+  for (const L of layers) {
+    if (down) { lifts++; down = false; }          // pen change between colors
+    for (const pts of L.paths) {
+      const gap = dist(pos, pts[0]);
+      if (down && gap <= join) drawn += gap;
+      else { if (down) lifts++; travel += gap; down = true; }
+      drawn += polyLen(pts);
+      pos = pts[pts.length - 1];
+    }
+  }
+  if (down) lifts++;
+  return { travel, drawn, lifts };
+}
+
+function buildPlan() {
+  if (!shapes.length) { plan = null; return; }
+  const L = layout();
+  const tolDoc = Math.max(0.005, num('tolerance', 0.1)) / L.s;     // tolerance in page mm
+  const minLen = Math.max(0, num('minLen', 0));
+  const join = Math.max(0, num('joinDist', 0));
+  const mode = $('sortMode').value;
+  const start = [0, L.bedH];                 // machine origin (bottom-left) in bed coords
+
+  const byGroup = groups.map(() => []);
+  let dropped = 0;
+  for (const sh of shapes) {
+    if (!groups[sh.gi].enabled) continue;
+    for (const sub of sh.subs) {
+      const pts = flatten(sub, tolDoc).map(([x, y]) => [x * L.s + L.tx, y * L.s + L.ty]);
+      const len = polyLen(pts);
+      if (pts.length < 2 || len <= 1e-6 || len < minLen) { dropped++; continue; }
+      const closed = sub.closed || dist(pts[0], pts[pts.length - 1]) < 1e-6;
+      if (closed && dist(pts[0], pts[pts.length - 1]) > 0) pts[pts.length - 1] = pts[0].slice();
+      byGroup[sh.gi].push({ pts, closed });
+    }
+  }
+
+  const layers = [], docLayers = [];
+  let pos = start, docPos = start;
+  groups.forEach((g, gi) => {
+    if (!g.enabled || !byGroup[gi].length) return;
+    const paths = orderPaths(byGroup[gi], mode, pos);
+    layers.push({ gi, paths });
+    pos = paths[paths.length - 1].slice(-1)[0];
+    docLayers.push({ gi, paths: byGroup[gi].map(p => p.pts) });
+    docPos = byGroup[gi][byGroup[gi].length - 1].pts.slice(-1)[0];
+  });
+
+  const bounds = [Infinity, Infinity, -Infinity, -Infinity];
+  let pathCount = 0, points = 0;
+  for (const Ly of layers) for (const pts of Ly.paths) {
+    pathCount++; points += pts.length;
+    for (const [x, y] of pts) {
+      if (x < bounds[0]) bounds[0] = x; if (y < bounds[1]) bounds[1] = y;
+      if (x > bounds[2]) bounds[2] = x; if (y > bounds[3]) bounds[3] = y;
+    }
+  }
+  const eps = 1e-6;
+  const outside = pathCount > 0 && (bounds[0] < -eps || bounds[1] < -eps || bounds[2] > L.bedW + eps || bounds[3] > L.bedH + eps);
+  plan = {
+    L, layers, start, join, mode, dropped, pathCount, points, bounds, outside,
+    stats: routeStats(layers, start, join),
+    docStats: routeStats(docLayers, start, join),
+  };
+}
+
+/* ── G-code ────────────────────────────────────────────── */
+function buildGcode() {
+  if (!plan || !plan.pathCount) return [];
+  const { L, layers, join } = plan;
+  const prec = Math.min(6, Math.max(0, Math.round(num('coordPrecision', 3))));
+  const cStyle = $('commentStyle').value;
+  const travelCmd = $('travelCmd').value;
+  const feed = Math.round(num('feedRate', 3000));
+  const travelFeed = Math.round(num('travelFeed', 6000));
+  const vars = {
+    FEED: feed, TRAVEL_FEED: travelFeed, Z_FEED: Math.round(num('zFeed', 1000)),
+    Z_UP: num('zUp', 5).toFixed(2), Z_DOWN: num('zDown', -1).toFixed(2),
+  };
+  const fmt = v => (Math.abs(v) < 0.5 * 10 ** -prec ? 0 : v).toFixed(prec);
+  const lines = [];
+  const C = text => { const c = makeComment(text, cStyle); if (c) lines.push(c); };
+  const block = (tmpl, extra) => {
+    const b = applyVars(tmpl, extra ? { ...vars, ...extra } : vars).trim();
+    if (b) lines.push(...b.split('\n').map(l => l.trimEnd()));
+  };
+
+  const st = plan.stats;
+  C('Pathwork G-code');
+  C(`Source: ${svgFilename}`);
+  C(`Bed: ${L.bedW}x${L.bedH}mm  margins: X${L.mX} Y${L.mY}  drawing: ${(plan.bounds[2] - plan.bounds[0]).toFixed(1)}x${(plan.bounds[3] - plan.bounds[1]).toFixed(1)}mm`);
+  C(`Paths: ${plan.pathCount}  order: ${plan.mode}  join: ${join}mm  tolerance: ${num('tolerance', 0.1)}mm`);
+  C(`Drawn: ${(st.drawn / 1000).toFixed(2)}m  travel: ${(st.travel / 1000).toFixed(2)}m  pen lifts: ${st.lifts}`);
+  if (plan.outside) C('WARNING: part of the drawing is outside the bed');
+  if (cStyle !== 'none') lines.push('');
+
+  block($('startGcode').value);
+  block($('penUpGcode').value);
+  lines.push('');
+
+  // Machine Y grows upward; bed coords grow downward
+  const X = p => fmt(p[0]), Y = p => fmt(L.bedH - p[1]);
+  const multi = layers.length > 1;
+  let down = false, pos = plan.start, lastXY = '';
+  const drawTo = (p, withFeed) => {
+    const xy = `X${X(p)} Y${Y(p)}`;
+    if (xy === lastXY) return;               // collapses points closer than the precision
+    lines.push(`G1 ${xy}${withFeed ? ` F${feed}` : ''}`);
+    lastXY = xy;
+  };
+
+  layers.forEach((Ly, li) => {
+    const g = groups[Ly.gi];
+    if (down) { block($('penUpGcode').value); down = false; }
+    if (multi) {
+      if (lines[lines.length - 1] !== '') lines.push('');
+      C(`Color ${li + 1}/${layers.length}: ${g.hex} — ${Ly.paths.length} path${Ly.paths.length > 1 ? 's' : ''}`);
+      block($('colorChangeGcode').value, { COLOR_INDEX: li + 1, COLOR: g.hex });
+    }
+    Ly.paths.forEach(pts => {
+      if (down && dist(pos, pts[0]) <= join) {
+        drawTo(pts[0], false);               // tiny gap: keep drawing
+      } else {
+        if (down) block($('penUpGcode').value);
+        const xy = `X${X(pts[0])} Y${Y(pts[0])}`;
+        lines.push(travelCmd === 'G1' ? `G1 ${xy} F${travelFeed}` : `G0 ${xy}`);
+        lastXY = xy;
+        block($('penDownGcode').value);
+        down = true;
+        // feed goes on the first draw move: pen macros may have changed it
+        let first = true;
+        for (let i = 1; i < pts.length; i++) {
+          const before = lines.length;
+          drawTo(pts[i], first);
+          if (lines.length > before) first = false;
+        }
+        pos = pts[pts.length - 1];
+        return;
+      }
+      for (let i = 1; i < pts.length; i++) drawTo(pts[i], false);
+      pos = pts[pts.length - 1];
+    });
+  });
+  if (down) block($('penUpGcode').value);
+  lines.push('');
+  block($('endGcode').value);
+  if (cStyle !== 'none') { lines.push(''); C('=== END ==='); }
+  return lines;
+}
+
+function invalidateGcode() {
+  gcodeLines = [];
+  if ($('pageGcode').classList.contains('active')) renderGcodePage();
+}
+
+const VIEW_MAX_LINES = 20000;
+function renderGcodePage() {
+  if (!gcodeLines.length) gcodeLines = buildGcode();
+  const codeEl = $('gcodeDisplay'), nosEl = $('gcodeLinenos');
+  if (!gcodeLines.length) {
+    codeEl.textContent = '; load an SVG to see G-code here';
+    nosEl.textContent = '';
+    $('gcodeStats').innerHTML = '';
+    return;
+  }
+  const shown = gcodeLines.slice(0, VIEW_MAX_LINES);
+  if (gcodeLines.length > VIEW_MAX_LINES) shown.push('', makeComment(`[preview shows the first ${VIEW_MAX_LINES.toLocaleString()} lines — the export has all ${gcodeLines.length.toLocaleString()}]`, 'semicolon'));
+  codeEl.textContent = shown.join('\n');
+  nosEl.textContent = shown.map((_, i) => i + 1).join('\n');
+  const st = plan.stats;
+  $('gcodeStats').innerHTML = `
+    <div class="stat"><strong>${plan.pathCount.toLocaleString()}</strong><span>paths</span></div>
+    <div class="stat"><strong>${gcodeLines.length.toLocaleString()}</strong><span>gcode lines</span></div>
+    <div class="stat"><strong>${st.lifts.toLocaleString()}</strong><span>pen lifts</span></div>
+    <div class="stat"><strong>${(st.travel / 1000).toFixed(2)} m</strong><span>travel</span></div>`;
+}
+$('gcodeDisplay').addEventListener('scroll', () => { $('gcodeLinenos').scrollTop = $('gcodeDisplay').scrollTop; });
+
+$('exportBtn').addEventListener('click', () => {
+  if (!gcodeLines.length) gcodeLines = buildGcode();
+  if (!gcodeLines.length) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([gcodeLines.join('\n') + '\n'], { type: 'text/plain' }));
+  a.download = svgFilename.replace(/\.svg$/i, '') + '_pathwork.gcode';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+
+$('copyBtn').addEventListener('click', () => {
+  if (!gcodeLines.length) return;
+  navigator.clipboard.writeText(gcodeLines.join('\n')).then(() => {
+    $('copyBtn').textContent = 'Copied!';
+    setTimeout(() => { $('copyBtn').textContent = 'Copy'; }, 1500);
+  });
+});
+
+/* ── Drawing ───────────────────────────────────────────── */
+let svgImg = null, svgImgKey = '';
+
+function setActiveView(id) {
+  ['viewOriginal', 'viewPaths', 'viewRoute'].forEach(v => {
+    $(v).classList.toggle('btn-primary', v === id);
+    $(v).classList.toggle('btn-ghost', v !== id);
+  });
+}
+
+function draw() {
+  if (!page) return;
+  const L = plan ? plan.L : layout();
+  const area = $('canvasArea');
+  const aw = Math.max(50, area.clientWidth - 56), ah = Math.max(50, area.clientHeight - 56);
+  const k = Math.min(aw / L.bedW, ah / L.bedH);            // css px per mm
+  const dpr = window.devicePixelRatio || 1;
+  const pc = $('previewCanvas');
+  const cw = Math.round(L.bedW * k), ch = Math.round(L.bedH * k);
+  pc.width = Math.round(cw * dpr); pc.height = Math.round(ch * dpr);
+  pc.style.width = cw + 'px'; pc.style.height = ch + 'px';
+  pc.style.imageRendering = 'auto';
+  pc.style.display = 'block';
+  $('canvasPlaceholder').style.display = 'none';
+  const ctx = pc.getContext('2d');
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0);            // draw in bed mm
+  const px = 1 / k;                                          // one css px in mm
+
+  // Sheet: paper, 10 mm dot grid, margin box, machine origin
+  ctx.fillStyle = '#FCFAF5';
+  ctx.fillRect(0, 0, L.bedW, L.bedH);
+  ctx.fillStyle = '#DCD2C2';
+  for (let x = 10; x < L.bedW; x += 10) for (let y = L.bedH - 10; y > 0; y -= 10) ctx.fillRect(x - px, y - px, 2 * px, 2 * px);
+  ctx.strokeStyle = 'rgba(138,35,34,0.35)';
+  ctx.lineWidth = px;
+  ctx.setLineDash([4 * px, 3 * px]);
+  ctx.strokeRect(L.mX, L.mY, L.bedW - 2 * L.mX, L.bedH - 2 * L.mY);
+  ctx.setLineDash([]);
+  const ax = Math.min(12, L.bedW / 6);
+  ctx.lineWidth = 1.5 * px;
+  ctx.strokeStyle = '#8A2322'; ctx.beginPath(); ctx.moveTo(0, L.bedH); ctx.lineTo(ax, L.bedH); ctx.stroke();
+  ctx.strokeStyle = '#3F7A5C'; ctx.beginPath(); ctx.moveTo(0, L.bedH); ctx.lineTo(0, L.bedH - ax); ctx.stroke();
+
+  $('routeLegend').style.display = currentView === 'route' && plan?.pathCount ? '' : 'none';
+
+  if (currentView === 'original') {
+    setActiveView('viewOriginal');
+    drawOriginal(ctx, L, k * dpr);
+    return;
+  }
+  if (!plan || !plan.pathCount) { setActiveView(currentView === 'route' ? 'viewRoute' : 'viewPaths'); return; }
+
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const stroke = pts => {
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  };
+
+  if (currentView === 'paths') {
+    setActiveView('viewPaths');
+    ctx.lineWidth = 1.2 * px;
+    for (const Ly of plan.layers) {
+      const c = groups[Ly.gi].rgb;
+      const light = (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255 > 0.85;   // white lines would vanish
+      ctx.strokeStyle = light ? '#2A2521' : hex(c);
+      ctx.beginPath();
+      Ly.paths.forEach(stroke);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  // Route: drawn strokes in ink, travel moves dashed red, start marked
+  setActiveView('viewRoute');
+  ctx.lineWidth = px;
+  ctx.strokeStyle = 'rgba(42,37,33,0.85)';
+  ctx.beginPath();
+  for (const Ly of plan.layers) Ly.paths.forEach(stroke);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(138,35,34,0.6)';
+  ctx.setLineDash([3 * px, 3 * px]);
+  ctx.beginPath();
+  let pos = plan.start, down = false;
+  for (const Ly of plan.layers) {
+    down = false;
+    for (const pts of Ly.paths) {
+      if (!(down && dist(pos, pts[0]) <= plan.join)) { ctx.moveTo(pos[0], pos[1]); ctx.lineTo(pts[0][0], pts[0][1]); }
+      down = true;
+      pos = pts[pts.length - 1];
+    }
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const first = plan.layers[0].paths[0][0];
+  ctx.fillStyle = 'rgba(245,161,0,0.35)';
+  ctx.strokeStyle = '#D98E00';
+  ctx.lineWidth = 1.5 * px;
+  ctx.beginPath(); ctx.arc(first[0], first[1], 4 * px, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+// The SVG as the browser renders it, placed where the plot will be
+function drawOriginal(ctx, L, devPerMm) {
+  const x = L.tx, y = L.ty, w = page.w * L.s, h = page.h * L.s;
+  const pw = Math.max(1, Math.round(w * devPerMm)), ph = Math.max(1, Math.round(h * devPerMm));
+  const key = `${svgFilename}|${pw}x${ph}`;
+  if (svgImg && svgImgKey === key && svgImg.complete) { ctx.drawImage(svgImg, x, y, w, h); return; }
+  if (pw * ph > 40e6) return;                // far too big to rasterize
+  const copy = srcDoc.documentElement.cloneNode(true);
+  copy.setAttribute('viewBox', page.vb.join(' '));
+  copy.setAttribute('width', pw);
+  copy.setAttribute('height', ph);
+  copy.setAttribute('preserveAspectRatio', 'none');
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(copy)], { type: 'image/svg+xml' }));
+  const img = new Image();
+  img.onload = () => { URL.revokeObjectURL(url); svgImg = img; svgImgKey = key; if (currentView === 'original') draw(); };
+  img.onerror = () => URL.revokeObjectURL(url);
+  img.src = url;
+}
+
+$('viewOriginal').addEventListener('click', () => { currentView = 'original'; draw(); });
+$('viewPaths').addEventListener('click', () => { currentView = 'paths'; draw(); });
+$('viewRoute').addEventListener('click', () => { currentView = 'route'; draw(); });
+
+let resizeTimer;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(draw, 120); });
+
+/* ── Status ────────────────────────────────────────────── */
+// One element per pair so a long status wraps between items, never inside one
+function setStatus(pairs) {
+  $('statusBar').innerHTML = pairs.map(([k, v]) => `<div>${k}: <span>${v}</span></div>`).join('');
+}
+
+function updateInfo() {
+  if (!plan) { setStatus([['paths', 0]]); return; }
+  if (!plan.pathCount) { setStatus([['paths', 0], ['note', 'no paths to plot — check the layers in 02']]); return; }
+  const st = plan.stats, doc = plan.docStats;
+  const feed = num('feedRate', 3000), tFeed = num('travelFeed', 6000);
+  const mins = st.drawn / feed + st.travel / tFeed;
+  const saved = doc.travel > 0 ? Math.round((1 - st.travel / doc.travel) * 100) : 0;
+  const b = plan.bounds;
+  const pairs = [
+    ['paths', plan.pathCount.toLocaleString()],
+    ['drawn', `${(st.drawn / 1000).toFixed(2)} m`],
+    ['travel', `${(st.travel / 1000).toFixed(2)} m` + (plan.mode !== 'none' && saved > 0 ? ` (−${saved}%)` : '')],
+    ['pen lifts', st.lifts.toLocaleString()],
+    ['size', `${(b[2] - b[0]).toFixed(1)}×${(b[3] - b[1]).toFixed(1)} mm`],
+    ['time', `≈ ${mins < 60 ? mins.toFixed(1) + ' min' : (mins / 60).toFixed(1) + ' h'}`],
+  ];
+  if (plan.outside) pairs.push(['warning', '<b style="color:var(--bad)">drawing goes past the bed</b>']);
+  setStatus(pairs);
+}
+
+/* ── Live update ───────────────────────────────────────── */
+let pending = 0;
+function update() {
+  clearTimeout(pending);
+  pending = setTimeout(() => {
+    buildPlan();
+    invalidateGcode();
+    draw();
+    updateInfo();
+  }, 40);
+}
+
+$('scalePct').addEventListener('input', () => { $('scalePctVal').textContent = $('scalePct').value + '%'; update(); });
+['bedW', 'bedH', 'marginX', 'marginY', 'offsetX', 'offsetY', 'joinDist', 'minLen', 'tolerance']
+  .forEach(id => $(id).addEventListener('input', update));
+['sizeMode', 'sortMode'].forEach(id => $(id).addEventListener('change', update));
+['feedRate', 'travelFeed'].forEach(id => $(id).addEventListener('input', () => { invalidateGcode(); updateInfo(); }));
+['zDown', 'zUp', 'zFeed', 'coordPrecision'].forEach(id => $(id).addEventListener('input', invalidateGcode));
+['commentStyle', 'travelCmd'].forEach(id => $(id).addEventListener('change', invalidateGcode));
+['penDownGcode', 'penUpGcode', 'startGcode', 'endGcode', 'colorChangeGcode'].forEach(id =>
+  $(id).addEventListener('input', () => { updateMacroSummary(); invalidateGcode(); }));
+</script>
+</body>
+</html>

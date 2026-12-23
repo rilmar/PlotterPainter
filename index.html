@@ -5,350 +5,222 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Plotting Tools</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@300;400&display=swap');
+/* Notebook theme — palette: Sanzo Wada, Dictionary of Color Combinations #171
+   (Pale Burnt Lake #8A2322 · Yellow Orange #F5A100 · Glaucous Green #BED4C7).
+   Keep in step with tools/tool_styles.css. */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
-  --bg:           #0f0f0f;
-  --surface:      #1a1a1a;
-  --surface2:     #222;
-  --border:       #2e2e2e;
-  --border-hi:    #444;
-  --accent:       #c8f542;
-  --accent-glow:  rgba(200,245,66,0.12);
-  --accent-dim:   #8ab02e;
-  --text:         #e8e8e0;
-  --text-muted:   #666;
-  --text-dim:     #333;
-  --mono:         'IBM Plex Mono', monospace;
-  --sans:         'IBM Plex Sans', sans-serif;
-  --r:            6px;
+  --paper:       #F6F1E7;
+  --sheet:       #FCFAF5;
+  --ink:         #2A2521;
+  --ink-muted:   #6B6259;
+  --ink-faint:   #A0968A;
+  --rule:        #D8CDBB;
+  --dot:         #CBBFAD;
+  --red:         #8A2322;
+  --margin-rule: rgba(138,35,34,0.35);
+  --orange:      #F5A100;
+  --card-rule:   rgba(90,130,160,0.14);
+
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --mono:  "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  --r: 3px;
 }
 
 html { scroll-behavior: smooth; }
 
 body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--mono);
   min-height: 100vh;
-  /* dot-grid background */
-  background-image: radial-gradient(circle, #2a2a2a 1px, transparent 1px);
-  background-size: 28px 28px;
-  background-attachment: fixed;
+  color: var(--ink);
+  font-family: var(--serif);
+  /* dot-grid notebook paper */
+  background-color: var(--paper);
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.3px);
+  background-size: 16px 16px;
+  background-position: 8px 8px;
+  position: relative;
 }
 
-/* ── top bar (matches app header) ── */
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 100;
-  background: rgba(15,15,15,0.92);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
-  padding: 0 32px;
-  height: 52px;
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.topbar-logo {
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.topbar-sep {
+/* red margin rule down the left of the page */
+body::before {
+  content: "";
+  position: absolute;
+  top: 0; bottom: 0; left: 120px;
   width: 1px;
-  height: 16px;
-  background: var(--border);
+  background: var(--margin-rule);
+  pointer-events: none;
 }
 
-.topbar-sub {
-  font-size: 11px;
-  color: var(--text-muted);
-  letter-spacing: 0.05em;
-}
-
-.topbar-spacer { flex: 1; }
-
-/* ── hero ── */
+/* ── masthead: a block of Pale Burnt Lake across the top ── */
 .hero {
-  padding: 72px 48px 56px;
-  max-width: 1100px;
-  margin: 0 auto;
+  position: relative;          /* paints over the page's margin rule */
+  background-color: var(--red);
+  /* the notebook continues on the cover: faint margin rule + darker dot grid */
+  background-image:
+    linear-gradient(90deg, transparent 120px, rgba(252,250,245,0.28) 120px, rgba(252,250,245,0.28) 121px, transparent 121px),
+    radial-gradient(circle, rgba(0,0,0,0.16) 1px, transparent 1.3px);
+  background-size: 100% 100%, 16px 16px;
+  background-position: 0 0, 8px 8px;
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,0.18);
+  margin-bottom: 56px;
+}
+
+.hero-inner {
+  padding: 36px 48px 32px 150px;
+  max-width: 1240px;
   opacity: 0;
   animation: rise 0.55s cubic-bezier(0.22,1,0.36,1) 0.05s forwards;
 }
 
-.hero-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 24px;
-}
-
-.hero-eyebrow::before {
-  content: '';
-  display: block;
-  width: 24px;
-  height: 1px;
-  background: var(--accent);
-}
-
-.hero-eyebrow span {
-  font-size: 10px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--accent-dim);
-}
-
 .hero h1 {
-  font-size: clamp(44px, 6.5vw, 80px);
-  font-weight: 600;
-  letter-spacing: -0.025em;
-  line-height: 0.95;
-  color: var(--text);
-  margin-bottom: 24px;
+  font-weight: 400;
+  font-size: clamp(40px, 5vw, 60px);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--sheet);
+  white-space: nowrap;
 }
 
-.hero h1 i {
-  font-style: italic;
-  font-weight: 300;
-  color: var(--text-muted);
-}
+.hero h1 .sep { color: var(--orange); margin: 0 0.14em; }
 
-.hero-desc {
-  font-family: var(--sans);
-  font-weight: 300;
-  font-size: 15px;
-  color: var(--text-muted);
-  line-height: 1.65;
-  max-width: 520px;
-}
+/* ── tools section ── */
+.section { padding: 0 48px 80px 150px; max-width: 1240px; }
 
-/* ── section ── */
-.section {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 0 48px 80px;
-}
-
-.section-head {
+.section-label {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: 24px;
+  margin: 26px 0 18px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
   opacity: 0;
   animation: rise 0.4s ease 0.25s forwards;
 }
 
-.section-head-label {
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
+.section-label .num { color: var(--red); letter-spacing: 0.1em; }
 
-.section-head-line {
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
+.tool-grid + .section-label { margin-top: 48px; }
 
-/* ── tool grid ── */
 .tool-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 12px;
+  gap: 22px;
 }
 
-/* ── tool card ── */
+/* ── tool card: a ruled index card ── */
 .tool-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r);
-  padding: 24px;
-  text-decoration: none;
-  color: inherit;
-  display: flex;
-  flex-direction: column;
-  gap: 0;
   position: relative;
   overflow: hidden;
-  transition: border-color 0.15s, background 0.15s, transform 0.15s;
-  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 22px 26px;
+  color: inherit;
+  text-decoration: none;
+  background-color: var(--sheet);
+  background-image: linear-gradient(transparent 27px, var(--card-rule) 28px);
+  background-size: 100% 28px;
+  background-position: 0 66px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  box-shadow: 0 1px 0 rgba(0,0,0,0.04), 0 6px 14px -10px rgba(42,37,33,0.35);
+  transition: transform 0.15s, box-shadow 0.15s;
   opacity: 0;
   animation: rise 0.4s cubic-bezier(0.22,1,0.36,1) forwards;
 }
 
-.tool-card:hover {
-  border-color: var(--border-hi);
-  background: var(--surface2);
-  transform: translateY(-2px);
-}
-
-.tool-card:hover .card-glow { opacity: 1; }
-.tool-card:hover .card-num  { color: var(--accent); }
-.tool-card:hover .card-arrow { transform: translate(2px,-2px); opacity: 1; }
-.tool-card:hover .card-title { color: var(--accent); }
-
-/* accent glow top-left corner */
-.card-glow {
+/* red header rule */
+.tool-card::before {
+  content: "";
   position: absolute;
-  top: 0; left: 0;
-  width: 180px; height: 180px;
-  background: radial-gradient(ellipse at top left, var(--accent-glow), transparent 70%);
-  opacity: 0;
-  transition: opacity 0.25s;
-  pointer-events: none;
+  left: 0; right: 0; top: 58px;
+  height: 1px;
+  background: rgba(138,35,34,0.4);
 }
+
+.tool-card:hover {
+  transform: translateY(-2px) rotate(-0.3deg);
+  box-shadow: 0 1px 0 rgba(0,0,0,0.04), 0 14px 22px -12px rgba(42,37,33,0.45);
+}
+
+.tool-card:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
 
 .card-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 20px;
+  height: 38px;
 }
 
 .card-num {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.15em;
-  color: var(--text-dim);
-  transition: color 0.15s;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--red);
 }
 
-.card-arrow {
-  font-size: 14px;
-  color: var(--text-dim);
-  opacity: 0.6;
-  transition: transform 0.2s ease, opacity 0.15s;
-  line-height: 1;
-}
-
-/* icon area */
-.card-icon-wrap {
-  width: 44px;
-  height: 44px;
-  margin-bottom: 18px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--bg);
-}
-
-.card-icon-wrap svg { width: 24px; height: 24px; }
+.card-icon { width: 34px; height: 34px; }
 
 .card-title {
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  margin-bottom: 10px;
-  line-height: 1.2;
-  transition: color 0.15s;
+  font-weight: 400;
+  font-size: 24px;
+  line-height: 28px;
+  margin: 18px 0 6px;
 }
 
 .card-desc {
-  font-family: var(--sans);
-  font-weight: 300;
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.7;
-  flex: 1;
-  margin-bottom: 22px;
+  font-size: 14px;
+  line-height: 28px;     /* sits on the card's ruled lines */
+  color: var(--ink-muted);
 }
 
-.card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-}
+/* ── not-yet-linked card ── */
+.tool-card.soon { pointer-events: none; cursor: default; animation-name: rise-dim; }
 
-.tag {
-  font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 3px 7px;
-}
-
-/* ── coming soon card variant ── */
-.tool-card.soon {
-  opacity: 0;
-  animation: rise 0.4s cubic-bezier(0.22,1,0.36,1) forwards;
-  cursor: default;
-  pointer-events: none;
-}
-
-.tool-card.soon .card-title { color: var(--text-dim); }
-.tool-card.soon .card-desc  { color: var(--text-dim); }
-.tool-card.soon .card-icon-wrap { opacity: 0.35; }
-
-.soon-badge {
-  font-size: 9px;
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent-dim);
-  border: 1px solid var(--accent-dim);
-  border-radius: 3px;
-  padding: 3px 8px;
+.stamp {
+  display: inline-block;
   width: fit-content;
-  margin-bottom: 22px;
+  margin-top: 6px;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--red);
+  border: 1.5px solid var(--red);
+  border-radius: 2px;
+  padding: 3px 8px;
+  transform: rotate(-3deg);
 }
 
 /* ── footer ── */
 footer {
-  border-top: 1px solid var(--border);
-  padding: 24px 48px;
-  max-width: 1100px;
-  margin: 0 auto;
+  border-top: 1px solid var(--rule);
+  padding: 24px 48px 24px 150px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  opacity: 0;
-  animation: rise 0.4s ease 0.8s forwards;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-faint);
+  background: rgba(246,241,231,0.85);
 }
 
-.footer-left {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--text-dim);
-}
-
-.footer-right {
-  display: flex;
-  gap: 20px;
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  color: var(--text-dim);
-}
-
-.footer-right a {
-  color: var(--text-muted);
-  text-decoration: none;
-  transition: color 0.12s;
-}
-
-.footer-right a:hover { color: var(--accent); }
+footer a { color: var(--ink-muted); text-decoration: none; }
+footer a:hover { color: var(--red); }
 
 /* ── keyframes ── */
 @keyframes rise {
   from { opacity: 0; transform: translateY(10px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes rise-dim {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 0.55; transform: translateY(0); }
 }
 
 /* stagger cards */
@@ -359,172 +231,104 @@ footer {
 .tool-card:nth-child(5) { animation-delay: 0.62s; }
 .tool-card:nth-child(6) { animation-delay: 0.70s; }
 
-@media (max-width: 600px) {
-  .hero      { padding: 48px 24px 40px; }
-  .section   { padding: 0 24px 60px; }
-  .topbar    { padding: 0 20px; }
-  footer     { padding: 24px; flex-direction: column; gap: 12px; align-items: flex-start; }
+@media (max-width: 700px) {
+  body::before { left: 20px; }
+  .hero    { background-image: radial-gradient(circle, rgba(0,0,0,0.16) 1px, transparent 1.3px); background-size: 16px 16px; }
+  .hero-inner { padding: 26px 24px 24px 40px; }
+  .section { padding: 0 24px 60px 40px; }
+  footer   { padding: 24px 24px 24px 40px; flex-direction: column; gap: 12px; align-items: flex-start; }
 }
 </style>
 </head>
 <body>
 
-<!-- top bar -->
-<div class="topbar">
-  <span class="topbar-logo">PLOTTING TOOLS</span>
-  <div class="topbar-sep"></div>
-  <span class="topbar-sub">browser-based · no install</span>
-  <div class="topbar-spacer"></div>
-</div>
+<header class="hero">
+  <div class="hero-inner">
+    <h1>Plot<span class="sep">·</span>Work</h1>
+  </div>
+</header>
 
-<!-- hero -->
-<div class="hero">
-  <div class="hero-eyebrow"><span>open source</span></div>
-  <h1>Plot<br><i>Work</i></h1>
-  <p class="hero-desc">Single-file browser tools for pen plotter work — image processing, G-code generation, and path utilities. Everything runs client-side, nothing leaves your machine.</p>
-</div>
-
-<!-- tools section -->
 <div class="section">
-  <div class="section-head">
-    <span class="section-head-label">Tools</span>
-    <div class="section-head-line"></div>
-  </div>
+  <!-- ═══ Path generation: tools that create paths from scratch or from an image ═══ -->
+  <div class="section-label"><span class="num">I</span> Path generation</div>
 
-  <div class="tool-grid" id="toolGrid">
+  <div class="tool-grid">
 
-    <!-- ── 01 Dotwork / Gcode ── -->
-    <a class="tool-card" href="tools/dotwork.html">
-      <div class="card-glow"></div>
+    <!-- ── 01 Dotwork ── -->
+    <a class="tool-card" href="tools/generation/dotwork.html">
       <div class="card-header">
-        <span class="card-num">01</span>
-        <span class="card-arrow">↗</span>
+        <span class="card-num">No. 01</span>
+        <svg class="card-icon" viewBox="0 0 34 34" aria-hidden="true"><g fill="#2A2521"><circle cx="8" cy="9" r="1.6"/><circle cx="15" cy="7" r="1.1"/><circle cx="24" cy="10" r="1.8"/><circle cx="11" cy="17" r="2"/><circle cx="20" cy="18" r="1.3"/><circle cx="27" cy="21" r="1.1"/><circle cx="7" cy="26" r="1.2"/><circle cx="16" cy="26" r="2.1"/><circle cx="25" cy="28" r="1.5"/></g></svg>
       </div>
-
-      <div class="card-icon-wrap">
-        <!-- stipple dots icon -->
-        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <circle cx="5"  cy="5"  r="1.4" fill="#c8f542"/>
-          <circle cx="12" cy="4"  r="1.0" fill="#c8f542" opacity=".6"/>
-          <circle cx="19" cy="6"  r="1.2" fill="#c8f542" opacity=".8"/>
-          <circle cx="4"  cy="12" r="0.9" fill="#c8f542" opacity=".5"/>
-          <circle cx="9"  cy="11" r="1.6" fill="#c8f542"/>
-          <circle cx="16" cy="10" r="0.9" fill="#c8f542" opacity=".55"/>
-          <circle cx="20" cy="13" r="1.1" fill="#c8f542" opacity=".7"/>
-          <circle cx="6"  cy="19" r="0.8" fill="#c8f542" opacity=".45"/>
-          <circle cx="12" cy="18" r="1.4" fill="#c8f542" opacity=".85"/>
-          <circle cx="19" cy="20" r="1.1" fill="#c8f542" opacity=".65"/>
-        </svg>
-      </div>
-
       <div class="card-title">Dotwork</div>
-      <p class="card-desc">Convert any image into a stipple dot pattern layered by color. Control dot density per color band, preview live, and export travel-sorted G-code with custom start/end routines.</p>
-      <div class="card-tags">
-        <span class="tag">Image → G-code</span>
-        <span class="tag">Stipple</span>
-        <span class="tag">Color quantize</span>
-        <span class="tag">Multi-layer</span>
-      </div>
+      <p class="card-desc">Turn an image into stippled dots whose density follows its tones — or posterize it and set the density color by color. Export travel-sorted G-code with custom start/end routines.</p>
     </a>
 
-    <a class="tool-card" href="tools/paintwork.html">
-      <div class="card-glow"></div>
+    <!-- ── 02 Paintwork ── -->
+    <a class="tool-card" href="tools/generation/paintwork.html">
       <div class="card-header">
-        <span class="card-num">02</span>
-        <span class="card-arrow">↗</span>
+        <span class="card-num">No. 02</span>
+        <svg class="card-icon" viewBox="0 0 34 34" stroke="#2A2521" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><line x1="8" y1="6" x2="8" y2="28"/><line x1="13" y1="10" x2="13" y2="28"/><line x1="18" y1="6" x2="18" y2="22"/><line x1="23" y1="12" x2="23" y2="28"/><line x1="28" y1="6" x2="28" y2="24" stroke="#8A2322"/></svg>
       </div>
-
-      <div class="card-icon-wrap">
-        <!--  hatch icon -->
-        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <rect x="3" y="3" width="18" height="18" rx="2" stroke="#666" stroke-width="1.2"/>
-          <line x1="7"  y1="3"  x2="3"  y2="7"  stroke="#c8f542" stroke-width="0.9"/>
-          <line x1="11" y1="3"  x2="3"  y2="11" stroke="#c8f542" stroke-width="0.9"/>
-          <line x1="15" y1="3"  x2="3"  y2="15" stroke="#c8f542" stroke-width="0.9"/>
-          <line x1="19" y1="3"  x2="3"  y2="19" stroke="#c8f542" stroke-width="0.9"/>
-          <line x1="21" y1="5"  x2="5"  y2="21" stroke="#c8f542" stroke-width="0.9"/>
-          <line x1="21" y1="9"  x2="9"  y2="21" stroke="#c8f542" stroke-width="0.9"/>
-          <line x1="21" y1="13" x2="13" y2="21" stroke="#c8f542" stroke-width="0.9"/>
-          <line x1="21" y1="17" x2="17" y2="21" stroke="#c8f542" stroke-width="0.9"/>
-        </svg>
-      </div>
-
       <div class="card-title">Paintwork</div>
-      <p class="card-desc">Convert an image into a series of colors and paths that render to gcode. Control the density and placement of the paths and whether tool uses a physical palette for liquid medium.</p>
-      <div class="card-tags">
-        <span class="tag">Image → G-code</span>
-        <span class="tag">Brush</span>
-        <span class="tag">Color quantize</span>
-        <span class="tag">Color Block</span>
-      </div>
+      <p class="card-desc">Posterize an image into a few colors, then fill each color with vertical hatching lines that start and stop at the color's edges. Set line spacing in mm, skip colors, and add brush-dip routines per color.</p>
     </a>
 
-    <!-- ── 03 SVG Path Optimizer (soon) ── -->
-    <!-- <div class="tool-card soon">
+  </div>
+
+  <!-- ═══ Path utility: tools that turn or modify existing files into plotter G-code ═══ -->
+  <div class="section-label"><span class="num">II</span> Path utility</div>
+
+  <div class="tool-grid">
+
+    <!-- ── 03 Pathwork ── -->
+    <a class="tool-card" href="tools/utility/pathwork.html">
       <div class="card-header">
-        <span class="card-num">02</span>
+        <span class="card-num">No. 03</span>
+        <svg class="card-icon" viewBox="0 0 34 34" fill="none" stroke="#2A2521" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M6 24 Q11 8 17 17 Q23 26 28 10"/><path d="M6 24 L28 10" stroke="#8A2322" stroke-dasharray="2 3"/><circle cx="6" cy="24" r="2" fill="#2A2521"/><circle cx="28" cy="10" r="2" fill="#2A2521"/></svg>
       </div>
-
-      <div class="card-icon-wrap">
-        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-          <path d="M3 12 Q8 4 12 12 Q16 20 21 12" stroke="#666" stroke-width="1.5" fill="none" stroke-linecap="round"/>
-          <circle cx="3"  cy="12" r="1.5" fill="#666"/>
-          <circle cx="12" cy="12" r="1.5" fill="#666"/>
-          <circle cx="21" cy="12" r="1.5" fill="#666"/>
-        </svg>
-      </div>
-
       <div class="card-title">Pathwork</div>
-      <div class="soon-badge">Coming soon</div>
-      <p class="card-desc">Create paths from SVG shapes and reorder them to minimise pen travel using a nearest-neighbour heuristic. Upload an SVG, preview the optimised route, download a plotter-ready file.</p>
-      <div class="card-tags">
-        <span class="tag">SVG</span>
-        <span class="tag">Path sort</span>
-        <span class="tag">Travel opt.</span>
+      <p class="card-desc">Turn an SVG into plotter G-code. Shapes, transforms and curves are traced to mm, paths are routed to cut pen travel, and pen up/down macros are set to match your machine — Z axis or servo.</p>
+    </a>
+
+    <!-- ── 04 Dipwork ── -->
+    <a class="tool-card" href="tools/utility/dipwork.html">
+      <div class="card-header">
+        <span class="card-num">No. 04</span>
+        <svg class="card-icon" viewBox="0 0 34 34" fill="none" stroke="#2A2521" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M10 5v17"/><circle cx="10" cy="26" r="3"/><circle cx="23" cy="8" r="3" stroke="#8A2322"/><path d="M23 11v18"/></svg>
       </div>
-    </div> -->
+      <div class="card-title">Dipwork</div>
+      <p class="card-desc">Automatically inject brush-dip macros into plotter G-code after a configurable stroke distance. Visualise brush vs. travel moves and dip points, then export the modified file.</p>
+    </a>
 
-    <!-- ── Brush Dipper ── -->
-<a class="tool-card" href="tools/dipwork.html">
-  <div class="card-glow"></div>
-  <div class="card-header">
-    <span class="card-num">03</span>
   </div>
 
-  <div class="card-icon-wrap">
-    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <line x1="8" y1="2" x2="8" y2="16" stroke="#c8f542" stroke-width="1.5" stroke-linecap="round"/>
-      <circle cx="8" cy="19" r="2.5" stroke="#c8f542" stroke-width="1.5" fill="none"/>
-      <circle cx="16" cy="5" r="2.5" stroke="#c8f542" stroke-width="1.5" fill="none"/>
-      <line x1="16" y1="8" x2="16" y2="22" stroke="#c8f542" stroke-width="1.5" stroke-linecap="round"/>
-    </svg>
-  </div>
+  <!-- ═══ Plotting: tools for actually running the plotter ═══ -->
+  <div class="section-label"><span class="num">III</span> Plotting</div>
 
-  <div class="card-title">Brush Dipper</div>
-  <p class="card-desc">Automatically inject brush-dip macros into plotter G-code after a configurable stroke distance. Visualise brush vs. travel moves and dip points, then export the modified file.</p>
-  <div class="card-tags">
-    <span class="tag">G-code</span>
-    <span class="tag">Pen plotter</span>
-    <span class="tag">Dip inject</span>
-    <span class="tag">Visualizer</span>
-  </div>
-</a>
+  <div class="tool-grid">
+
+    <!-- ── 05 Linkwork (in testing) ──
+         Not linked until tested on the printer. To enable: change this <div> to
+         <a class="tool-card" href="tools/plotting/linkwork.html">, drop "soon", and remove the stamp. -->
+    <div class="tool-card soon">
+      <div class="card-header">
+        <span class="card-num">No. 05</span>
+        <svg class="card-icon" viewBox="0 0 34 34" fill="none" stroke="#2A2521" stroke-width="1.3" aria-hidden="true"><rect x="3" y="11" width="10" height="12" rx="2"/><rect x="21" y="11" width="10" height="12" rx="2"/><path d="M13 17h8" stroke="#8A2322"/></svg>
+      </div>
+      <div class="card-title">Linkwork</div>
+      <span class="stamp">In testing</span>
+      <p class="card-desc">Connect to a Klipper plotter over Moonraker. Jog and home the machine, manage files on the printer, preview G-code with pen-up travel shown, and send a job from any line.</p>
+    </div>
 
   </div>
 </div>
 
 <footer>
-  <span class="footer-left">plotting-tools</span>
-  <div class="footer-right">
-    <a href="https://github.com/rilmar/PlotterPainter" target="_blank" rel="noopener">GitHub ↗</a>
-  </div>
+  <span>Browser-based plotting tools</span>
+  <a href="https://github.com/rilmar/PlotterPainter" target="_blank" rel="noopener">GitHub ↗</a>
 </footer>
 
-<script>
-  const live = document.querySelectorAll('#toolGrid a.tool-card').length;
-  document.getElementById('liveCount').textContent = String(live).padStart(2, '0');
-  document.getElementById('toolMeta').textContent = `${live} tool${live !== 1 ? 's' : ''} available`;
-</script>
 
 </body>
 </html>
