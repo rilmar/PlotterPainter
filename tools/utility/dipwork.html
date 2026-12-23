@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dipwork — Plotting Tools</title>
+<link rel="stylesheet" href="../tool_styles.css">
+</head>
+<body>
+
+<header>
+  <a class="back-link" href="../../index.html">
+    <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M7.5 2L3.5 6L7.5 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Back
+  </a>
+  <h1><em>Dip</em>work</h1>
+  <span class="header-sub">gcode → thresholds → dip macro → gcode</span>
+  <div class="nav-tabs">
+    <button class="nav-tab active" data-tab="visualizer">Visualizer</button>
+    <button class="nav-tab" data-tab="gcode">G-code</button>
+  </div>
+</header>
+
+<aside class="sidebar">
+
+  <div class="section">
+    <div class="section-head"><span class="num">01</span> File</div>
+    <div class="section-body">
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept=".gcode,.nc,.cnc,.txt">
+        <div class="drop-zone-icon">⬡</div>
+        <p><strong>Drop G-code here</strong><br>or click to browse<br><span class="drop-zone-types">.gcode · .nc · .txt</span></p>
+        <div class="file-name" id="fileName"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><span class="num">02</span> Dip mode &amp; thresholds</div>
+    <div class="section-body">
+      <div class="segmented">
+        <button id="modeInterval" class="btn toggle-btn active">After interval</button>
+        <button id="modeTravel" class="btn toggle-btn">Before travel</button>
+      </div>
+      <p class="hint" id="modeDesc">Inject a dip after a set distance of brush-down travel.</p>
+
+      <div class="field-row">
+        <label>Brush Z max</label>
+        <input type="number" id="zThresh" value="1.0" step="0.1" min="0" max="100">
+        <span class="unit">mm</span>
+      </div>
+      <p class="hint">Movements with Z ≤ this value count as brush strokes.</p>
+
+      <div class="field-row" id="dipDistRow">
+        <label>Dip interval</label>
+        <input type="number" id="dipDist" value="500" step="10" min="1">
+        <span class="unit">mm</span>
+      </div>
+      <p class="hint" id="dipDistDesc">Inject the dip macro after this much cumulative brush-down travel.</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><span class="num">03</span> Dip macro</div>
+    <div class="section-body">
+      <textarea id="dipMacro" rows="7" spellcheck="false">; --- DIP ---
+G0 Z35
+G0 X0 Y0
+G0 Z2
+G4 P500
+G0 Z35
+; --- RESUME ---</textarea>
+      <p class="hint">G-code to inject at each dip point. One command per line.</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><span class="num">04</span> Pen-up commands</div>
+    <div class="section-body">
+      <textarea id="penUpCmds" rows="3" spellcheck="false">M3 S250</textarea>
+      <p class="hint">Commands that signal pen-up. Any XY movement on the same or next line after one of these is treated as travel, regardless of Z. One command per line — partial matches are fine (e.g. <code>M3 S0</code>).</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><span class="num">05</span> Export</div>
+    <div class="section-body">
+      <div class="btn-row stack">
+        <button class="btn btn-primary" id="processBtn" disabled>Process G-code</button>
+        <button class="btn btn-ghost" id="exportBtn" disabled>Export modified G-code</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><span class="num">06</span> Stats</div>
+    <div class="section-body">
+      <div class="stat-grid">
+        <div class="stat"><strong id="statLines">—</strong><span>Lines</span></div>
+        <div class="stat"><strong id="statMoves">—</strong><span>Moves</span></div>
+        <div class="stat"><strong id="statDips">—</strong><span>Dip points</span></div>
+        <div class="stat"><strong id="statBrush">—</strong><span>Brush dist</span></div>
+        <div class="stat"><strong id="statTravel">—</strong><span>Travel dist</span></div>
+      </div>
+    </div>
+  </div>
+
+</aside>
+
+<main class="main">
+
+  <!-- VISUALIZER PANEL -->
+  <div class="tab-panel active" id="tab-visualizer">
+    <div class="toolbar">
+      <span class="toolbar-label">View:</span>
+      <button class="btn btn-ghost" id="zoomFit">Fit</button>
+      <button class="btn btn-ghost" id="zoomIn" title="Zoom in">+</button>
+      <button class="btn btn-ghost" id="zoomOut" title="Zoom out">−</button>
+    </div>
+    <div class="canvas-area fill">
+      <canvas id="vizCanvas"></canvas>
+      <div class="canvas-legend">
+        <div class="legend-item"><div class="legend-swatch swatch-brush"></div>Brush stroke (Z ≤ threshold)</div>
+        <div class="legend-item"><div class="legend-swatch swatch-travel"></div>Travel / rapid (Z &gt; threshold)</div>
+        <div class="legend-item"><div class="legend-dip-mark"></div>Dip injection point</div>
+      </div>
+      <div class="canvas-placeholder overlay" id="emptyState">⬡<br>load a g-code file to visualize</div>
+    </div>
+    <div class="status-bar" id="statusBar">ready — load a G-code file to begin</div>
+  </div>
+
+  <!-- GCODE OUTPUT PANEL -->
+  <div class="tab-panel" id="tab-gcode">
+    <div class="gcode-viewer fill">
+      <div class="gcode-toolbar">
+        <span class="tag">Output preview</span>
+        <span class="toolbar-label">dip lines highlighted in orange</span>
+        <span class="spacer"></span>
+        <span class="tag accent" id="dipCountTag">0 dip points</span>
+      </div>
+      <div class="gcode-viewer-inner">
+        <div class="gcode-linenos" id="gcodeLinenos"></div>
+        <div class="gcode-code" id="gcodeDisplay"><span class="gc-comment">; Load and process a G-code file to see output here</span></div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+/* ═══════════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════════ */
+let rawLines      = [];
+let parsedMoves   = [];
+let processedLines = [];
+let dipPoints     = [];
+let stats         = {};
+let dipMode       = 'interval'; // 'interval' | 'travel'
+
+let pan  = { x: 0, y: 0 };
+let zoom = 1;
+let isDragging = false;
+let lastMouse  = { x: 0, y: 0 };
+let bounds = { minX: 0, minY: 0, maxX: 100, maxY: 100 };
+
+/* ═══════════════════════════════════════════════════════════
+   FILE LOADING
+═══════════════════════════════════════════════════════════ */
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => {
+  e.preventDefault();
+  dropZone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) loadFile(file);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) loadFile(e.target.files[0]); });
+
+function loadFile(file) {
+  const reader = new FileReader();
+  reader.onload = ev => {
+    rawLines = ev.target.result.split('\n');
+    document.getElementById('fileName').textContent = file.name;
+    dropZone.classList.add('loaded');
+    document.getElementById('processBtn').disabled = false;
+    setStatus('Loaded: ' + file.name + ' — ' + rawLines.length + ' lines');
+    processGcode();
+  };
+  reader.readAsText(file);
+}
+
+function setDipMode(mode) {
+  dipMode = mode;
+  document.getElementById('modeInterval').classList.toggle('active', mode === 'interval');
+  document.getElementById('modeTravel').classList.toggle('active',   mode === 'travel');
+  const distRow  = document.getElementById('dipDistRow');
+  const distDesc = document.getElementById('dipDistDesc');
+  const modeDesc = document.getElementById('modeDesc');
+  if (mode === 'interval') {
+    distRow.style.display  = '';
+    distDesc.style.display = '';
+    modeDesc.textContent   = 'Inject a dip after a set distance of brush-down travel.';
+  } else {
+    distRow.style.display  = 'none';
+    distDesc.style.display = 'none';
+    modeDesc.textContent   = 'Inject a dip before every transition from brush stroke to travel move.';
+  }
+  if (rawLines.length) processGcode();
+}
+
+function getPenUpPatterns() {
+  return document.getElementById('penUpCmds').value
+    .split('\n')
+    .map(l => l.trim().toUpperCase())
+    .filter(l => l.length > 0);
+}
+
+/* ═══════════════════════════════════════════════════════════
+   GCODE PARSER
+═══════════════════════════════════════════════════════════ */
+function parseGcode(lines, penUpPatterns) {
+  let x = 0, y = 0, z = 0;
+  let penUp = false;   // true after a pen-up command, cleared after first XY move
+  const moves = [];
+  for (let i = 0; i < lines.length; i++) {
+    const raw  = lines[i];
+    const line = raw.split(';')[0].split('(')[0].trim().toUpperCase();
+    if (!line) continue;
+
+    // Check if this line contains a pen-up command
+    const lineMatchesPenUp = penUpPatterns.some(p => line.includes(p));
+    if (lineMatchesPenUp) { penUp = true; continue; }
+
+    const isG0 = /^G0(\s|$)/.test(line) || /^G00(\s|$)/.test(line);
+    const isG1 = /^G1(\s|$)/.test(line) || /^G01(\s|$)/.test(line);
+    if (isG0 || isG1) {
+      const xm = line.match(/X([-\d.]+)/);
+      const ym = line.match(/Y([-\d.]+)/);
+      const zm = line.match(/Z([-\d.]+)/);
+      const nx = xm ? parseFloat(xm[1]) : x;
+      const ny = ym ? parseFloat(ym[1]) : y;
+      const nz = zm ? parseFloat(zm[1]) : z;
+      const dx = nx - x, dy = ny - y;
+      const hasXY = !!(xm || ym);
+
+      moves.push({ x: nx, y: ny, z: nz, fromX: x, fromY: y,
+                   dist: Math.sqrt(dx*dx + dy*dy), isG0, lineIdx: i,
+                   isMove: hasXY, forcedTravel: hasXY && penUp });
+
+      // Clear pen-up state once we've consumed an XY move
+      if (hasXY) penUp = false;
+      x = nx; y = ny; z = nz;
+    }
+  }
+  return moves;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   PROCESS
+═══════════════════════════════════════════════════════════ */
+function processGcode() {
+  if (!rawLines.length) return;
+  const zThresh     = parseFloat(document.getElementById('zThresh').value);
+  const dipDist     = parseFloat(document.getElementById('dipDist').value);
+  const macro       = document.getElementById('dipMacro').value;
+  const penUpPats   = getPenUpPatterns();
+
+  parsedMoves = parseGcode(rawLines, penUpPats);
+
+  dipPoints = [];
+  const dipInsertions = new Map();
+
+  if (dipMode === 'interval') {
+    // ── Mode A: inject after N mm of brush travel ──
+    let brushAccum = 0, lastDipAccum = 0;
+    for (let i = 0; i < parsedMoves.length; i++) {
+      const m = parsedMoves[i];
+      if (!m.isMove) continue;
+      const isBrush = m.z <= zThresh && !m.forcedTravel;
+      if (isBrush && m.dist > 0) {
+        brushAccum += m.dist;
+        if (brushAccum - lastDipAccum >= dipDist) {
+          const dipNum = dipPoints.length + 1;
+          dipPoints.push({ x: m.x, y: m.y, moveIdx: i, lineIdx: m.lineIdx });
+          dipInsertions.set(m.lineIdx, dipNum);
+          lastDipAccum = brushAccum;
+        }
+      }
+    }
+  } else {
+    // ── Mode B: inject before every brush→travel transition ──
+    // Find the last brush move before each travel move (or forced-travel move).
+    // We inject BEFORE the travel line, i.e. after the preceding brush line index.
+    let lastBrushMove = null;
+    for (let i = 0; i < parsedMoves.length; i++) {
+      const m = parsedMoves[i];
+      if (!m.isMove) continue;
+      const isBrush = m.z <= zThresh && !m.forcedTravel;
+      if (isBrush) {
+        lastBrushMove = m;
+      } else {
+        // This is a travel move — if there was a preceding brush move, dip after it
+        if (lastBrushMove && !dipInsertions.has(lastBrushMove.lineIdx)) {
+          const dipNum = dipPoints.length + 1;
+          dipPoints.push({ x: lastBrushMove.x, y: lastBrushMove.y, moveIdx: i, lineIdx: lastBrushMove.lineIdx });
+          dipInsertions.set(lastBrushMove.lineIdx, dipNum);
+        }
+        lastBrushMove = null; // reset — don't re-dip for consecutive travel moves
+      }
+    }
+  }
+
+  const macroLines = macro.split('\n').map(l => l.trimEnd()).filter(l => l.length > 0);
+  processedLines = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    processedLines.push({ text: rawLines[i], isDip: false });
+    if (dipInsertions.has(i)) {
+      const n = dipInsertions.get(i);
+      processedLines.push({ text: '; \u2550\u2550 DIP POINT ' + n + ' \u2550\u2550', isDip: true });
+      for (const ml of macroLines) processedLines.push({ text: ml, isDip: true });
+    }
+  }
+
+  let brushTotal = 0, travelTotal = 0;
+  for (const m of parsedMoves) {
+    if (!m.isMove) continue;
+    if (m.z <= zThresh && !m.forcedTravel) brushTotal += m.dist;
+    else travelTotal += m.dist;
+  }
+  stats = { lines: rawLines.length, dips: dipPoints.length,
+            brush: brushTotal, travel: travelTotal,
+            moves: parsedMoves.filter(m => m.isMove).length };
+
+  updateStats();
+  renderGcodeView();
+  renderCanvas();
+  document.getElementById('exportBtn').disabled = false;
+}
+
+/* ═══════════════════════════════════════════════════════════
+   STATS
+═══════════════════════════════════════════════════════════ */
+function updateStats() {
+  document.getElementById('statLines').textContent  = stats.lines.toLocaleString();
+  document.getElementById('statDips').textContent   = stats.dips;
+  document.getElementById('statBrush').textContent  = stats.brush.toFixed(0) + 'mm';
+  document.getElementById('statTravel').textContent = stats.travel.toFixed(0) + 'mm';
+  document.getElementById('statMoves').textContent  = stats.moves.toLocaleString();
+  document.getElementById('dipCountTag').textContent = stats.dips + ' dip points';
+  setStatus([
+    ['lines', stats.lines],
+    ['brush dist', stats.brush.toFixed(0) + 'mm'],
+    ['travel dist', stats.travel.toFixed(0) + 'mm'],
+    ['dip points', stats.dips]
+  ]);
+}
+
+function setStatus(pairs) {
+  const el = document.getElementById('statusBar');
+  if (typeof pairs === 'string') { el.textContent = pairs; return; }
+  el.innerHTML = pairs.map(([k,v]) => k + ': <span class="v">' + v + '</span>').join(' &nbsp;&middot;&nbsp; ');
+}
+
+/* ═══════════════════════════════════════════════════════════
+   GCODE VIEW
+═══════════════════════════════════════════════════════════ */
+function renderGcodeView() {
+  const linenos = document.getElementById('gcodeLinenos');
+  const code    = document.getElementById('gcodeDisplay');
+  if (!processedLines.length) return;
+
+  const MAX   = 5000;
+  const lines = processedLines.slice(0, MAX);
+  const nos   = [], txt = [];
+
+  lines.forEach((l, i) => {
+    nos.push(i + 1);
+    if (l.isDip) {
+      txt.push('<span class="gc-dip-line">' + escHtml(l.text) + '</span>');
+    } else {
+      txt.push('<span class="' + classifyLine(l.text) + '">' + escHtml(l.text) + '</span>');
+    }
+  });
+
+  if (processedLines.length > MAX) {
+    txt.push('<span class="gc-comment">; ... ' + (processedLines.length - MAX) + ' more lines truncated in preview ...</span>');
+    nos.push('...');
+  }
+
+  linenos.textContent = nos.join('\n');
+  code.innerHTML      = txt.join('\n');
+
+  // Sync line-number scroll position to code pane scroll
+  code.onscroll = () => { linenos.scrollTop = code.scrollTop; };
+}
+
+function classifyLine(text) {
+  const t = text.trim().toUpperCase();
+  if (t.startsWith(';') || t.startsWith('(')) return 'gc-comment';
+  if (/^G0(\s|$)|^G00(\s|$)/.test(t)) return 'gc-travel';
+  if (/^G1(\s|$)|^G01(\s|$)/.test(t)) return 'gc-brush';
+  return 'gc-normal';
+}
+function escHtml(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* ═══════════════════════════════════════════════════════════
+   CANVAS
+═══════════════════════════════════════════════════════════ */
+const canvas = document.getElementById('vizCanvas');
+const ctx    = canvas.getContext('2d');
+
+function resizeCanvas() {
+  const wrap = canvas.parentElement;
+  canvas.width  = wrap.clientWidth;
+  canvas.height = wrap.clientHeight;
+}
+
+function fitView() {
+  const moves = parsedMoves.filter(m => m.isMove);
+  if (!moves.length) return;
+  bounds.minX = Math.min(...moves.map(m => Math.min(m.x, m.fromX)));
+  bounds.maxX = Math.max(...moves.map(m => Math.max(m.x, m.fromX)));
+  bounds.minY = Math.min(...moves.map(m => Math.min(m.y, m.fromY)));
+  bounds.maxY = Math.max(...moves.map(m => Math.max(m.y, m.fromY)));
+  const pad = 40;
+  const W = canvas.width  - pad * 2;
+  const H = canvas.height - pad * 2;
+  const gW = bounds.maxX - bounds.minX || 1;
+  const gH = bounds.maxY - bounds.minY || 1;
+  zoom  = Math.min(W / gW, H / gH) * 0.9;
+  pan.x = pad + (W - gW * zoom) / 2 - bounds.minX * zoom;
+  pan.y = pad + (H - gH * zoom) / 2 + bounds.maxY * zoom;
+}
+
+// Machine Y points up, canvas Y points down — flip Y so the preview matches the plot
+function toScreen(gx, gy) { return { x: gx * zoom + pan.x, y: pan.y - gy * zoom }; }
+
+function renderCanvas() {
+  const empty = document.getElementById('emptyState');
+  if (!parsedMoves.length) { empty.style.display = ''; return; }
+  empty.style.display = 'none';
+  resizeCanvas();
+  fitView();
+  drawFrame();
+}
+
+function drawFrame() {
+  const zThresh = parseFloat(document.getElementById('zThresh').value);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);   // the green drafting board shows through
+  drawGrid();
+  if (!parsedMoves.length) return;
+
+  for (const m of parsedMoves.filter(m => m.isMove)) {
+    const from    = toScreen(m.fromX, m.fromY);
+    const to      = toScreen(m.x,     m.y);
+    const isBrush = m.z <= zThresh && !m.forcedTravel;
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.lineTo(to.x,   to.y);
+    if (isBrush) {
+      ctx.strokeStyle = 'rgba(42,37,33,0.85)';      // ink
+      ctx.lineWidth   = Math.max(1, zoom * 0.3);
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle = 'rgba(42,37,33,0.35)';      // faint pencil
+      ctx.lineWidth   = Math.max(0.5, zoom * 0.15);
+      ctx.setLineDash([4, 4]);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  for (const dp of dipPoints) {
+    const pt = toScreen(dp.x, dp.y);
+    const r  = Math.max(4, zoom * 0.5);
+    const grd = ctx.createRadialGradient(pt.x, pt.y, 0, pt.x, pt.y, r * 2.5);
+    grd.addColorStop(0, 'rgba(245,161,0,0.5)');
+    grd.addColorStop(1, 'rgba(245,161,0,0)');
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, r * 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = grd; ctx.fill();
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#B87700'; ctx.lineWidth = 1.5; ctx.stroke();
+    ctx.beginPath(); ctx.arc(pt.x, pt.y, r * 0.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#8A2322'; ctx.fill();
+  }
+}
+
+function drawGrid() {
+  const step = 50;
+  ctx.strokeStyle = 'rgba(64,110,88,0.3)';
+  ctx.lineWidth = 1;
+  for (let x = ((pan.x % step) + step) % step; x < canvas.width;  x += step) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = ((pan.y % step) + step) % step; y < canvas.height; y += step) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════
+   CANVAS INTERACTION
+═══════════════════════════════════════════════════════════ */
+canvas.addEventListener('mousedown', e => { isDragging = true; lastMouse = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  pan.x += e.clientX - lastMouse.x;
+  pan.y += e.clientY - lastMouse.y;
+  lastMouse = { x: e.clientX, y: e.clientY };
+  drawFrame();
+});
+canvas.addEventListener('mouseup',    () => isDragging = false);
+canvas.addEventListener('mouseleave', () => isDragging = false);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const factor = e.deltaY < 0 ? 1.04 : 0.96;
+  const rect   = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+  pan.x = mx - (mx - pan.x) * factor;
+  pan.y = my - (my - pan.y) * factor;
+  zoom *= factor;
+  drawFrame();
+}, { passive: false });
+
+document.getElementById('zoomIn').onclick  = () => { zoom *= 1.25; drawFrame(); };
+document.getElementById('zoomOut').onclick = () => { zoom /= 1.25; drawFrame(); };
+document.getElementById('zoomFit').onclick = () => { fitView(); drawFrame(); };
+
+/* ═══════════════════════════════════════════════════════════
+   TABS
+═══════════════════════════════════════════════════════════ */
+document.querySelectorAll('.nav-tab[data-tab]').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.nav-tab[data-tab]').forEach(x => x.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+    if (t.dataset.tab === 'visualizer') { resizeCanvas(); drawFrame(); }
+  });
+});
+
+/* ═══════════════════════════════════════════════════════════
+   PROCESS BUTTON + LIVE PARAM UPDATES
+═══════════════════════════════════════════════════════════ */
+document.getElementById('modeInterval').addEventListener('click', () => setDipMode('interval'));
+document.getElementById('modeTravel').addEventListener('click',   () => setDipMode('travel'));
+document.getElementById('processBtn').addEventListener('click', processGcode);
+['zThresh', 'dipDist'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => { if (rawLines.length) processGcode(); });
+});
+document.getElementById('penUpCmds').addEventListener('change', () => { if (rawLines.length) processGcode(); });
+
+/* ═══════════════════════════════════════════════════════════
+   EXPORT
+═══════════════════════════════════════════════════════════ */
+document.getElementById('exportBtn').addEventListener('click', () => {
+  if (!processedLines.length) return;
+  const blob = new Blob([processedLines.map(l => l.text).join('\n')], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'output-dipped.gcode';
+  a.click();
+});
+
+/* ═══════════════════════════════════════════════════════════
+   RESIZE OBSERVER
+═══════════════════════════════════════════════════════════ */
+let roTimer = null;
+const ro = new ResizeObserver(() => {
+  cancelAnimationFrame(roTimer);
+  roTimer = requestAnimationFrame(() => {
+    if (document.getElementById('tab-visualizer').classList.contains('active')) {
+      resizeCanvas();
+      drawFrame();
+    }
+  });
+});
+ro.observe(canvas.parentElement);
+
+// Initial canvas size
+resizeCanvas();
+drawFrame();
+</script>
+</body>
+</html>

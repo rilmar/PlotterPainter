@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linkwork — Plotting Tools</title>
+<link rel="stylesheet" href="../tool_styles.css">
+</head>
+<body>
+
+<header>
+  <a class="back-link" href="../../index.html">
+    <svg viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M7.5 2L3.5 6L7.5 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    Back
+  </a>
+  <h1><em>Link</em>work</h1>
+  <span class="header-sub">gcode → klipper → plotter</span>
+  <div class="conn"><span class="conn-dot" id="dot"></span><span id="stxt">Disconnected</span></div>
+</header>
+
+<aside class="sidebar">
+  <div class="section">
+    <div class="section-head collapsible"><span class="num">01</span> Printer<span class="chev"></span></div>
+    <div class="section-body">
+      <div class="field-row"><label>Host</label><input type="text" id="host" placeholder="192.168.1.50"><label>Port</label><input type="number" id="port" value="7125"></div>
+      <div class="btn-row"><button id="bconn" class="btn btn-primary">Connect</button></div>
+      <div id="prog" class="progress-bar hidden"><i class="progress-fill"></i></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><span class="num">02</span> Control</div>
+    <div class="section-body">
+      <div class="stat-grid"><div class="stat"><strong id="dx">–</strong><span>X</span></div><div class="stat"><strong id="dy">–</strong><span>Y</span></div><div class="stat"><strong id="dz">–</strong><span>Z</span></div></div>
+      <div class="field-row"><label>Step</label><div class="btn-row" id="steps"></div></div>
+      <div class="field-row"><label>Speed</label><input type="number" id="feed" value="100"><span class="unit">mm/s</span></div>
+      <hr class="divider">
+      <div class="button-grid">
+        <button class="btn btn-ghost" data-j="X-">X−</button><button class="btn btn-ghost" data-j="Y+">Y+</button><button class="btn btn-ghost" data-j="X+">X+</button><button class="btn btn-ghost" data-j="Z+">Z+</button>
+        <span></span><button class="btn btn-ghost" data-j="Y-">Y−</button><span></span><button class="btn btn-ghost" data-j="Z-">Z−</button>
+      </div>
+      <hr class="divider">
+      <div class="button-grid">
+        <button class="btn btn-ghost" data-g="G28">Home all</button><button class="btn btn-ghost" data-g="G28 X">Home X</button><button class="btn btn-ghost" data-g="G28 Y">Home Y</button><button class="btn btn-ghost" data-g="G28 Z">Home Z</button>
+      </div>
+      <div class="button-grid">
+        <button id="bpause" class="btn btn-ghost">Pause</button><button id="bresume" class="btn btn-ghost">Resume</button><button id="bcancel" class="btn btn-ghost">Cancel</button><button class="btn btn-ghost" data-g="M84">Motors off</button>
+      </div>
+      <!-- Shown only when the printer reports a probe or bed mesh -->
+      <div id="probe" class="hidden">
+        <hr class="divider">
+        <div class="btn-row">
+          <button class="btn btn-ghost" data-g="BED_MESH_CALIBRATE">Calibrate mesh</button>
+          <button class="btn btn-ghost" data-g="BED_MESH_PROFILE LOAD=default">Load mesh</button>
+          <button class="btn btn-ghost" data-g="BED_MESH_CLEAR">Clear mesh</button>
+          <button class="btn btn-ghost" data-g="PROBE">Probe</button>
+          <button class="btn btn-ghost hidden" data-g="Z_TILT_ADJUST" id="btilt">Z tilt adjust</button>
+          <button class="btn btn-ghost hidden" data-g="QUAD_GANTRY_LEVEL" id="bqgl">Quad gantry level</button>
+        </div>
+      </div>
+      <hr class="divider">
+      <div class="btn-row"><button id="bestop" class="btn btn-danger" style="flex:1" title="Emergency stop (M112)">E-stop</button></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-head"><span class="num">03</span> Files</div>
+    <div class="section-body">
+      <div class="drop-zone" id="dz"><input type="file" id="file" accept=".gcode,.gc,.nc,.g,.txt">
+        <div class="drop-zone-icon">⬡</div>
+        <p><strong>Drop G-code here</strong><br>or click to browse<br><span class="drop-zone-types">.gcode · .nc · .txt</span></p></div>
+      <div class="btn-row"><button id="bup" class="btn btn-ghost">Upload</button><button id="brefresh" class="btn btn-ghost">Refresh</button><button id="bclean" class="btn btn-ghost" title="Delete _plotter_sender_tmp.gcode from the printer">Delete temporary files</button></div>
+      <div id="files" class="file-list"><div class="empty-state">connect to list files</div></div>
+    </div>
+  </div>
+
+  <div class="section collapsed">
+    <div class="section-head collapsible"><span class="num">04</span> Pen detection<span class="chev"></span></div>
+    <div class="section-body">
+      <div class="field-row"><label>Up when M3 S ≥</label><input type="number" id="msup" value="100"></div>
+      <div class="field-row"><label>Pen up macro</label><input type="text" id="pmup" placeholder="PEN_UP"></div>
+      <div class="field-row"><label>Pen down macro</label><input type="text" id="pmdn" placeholder="PEN_DOWN"></div>
+      <div class="field-row"><label>Up when Z ≥</label><input type="number" id="zup" step="0.1" placeholder="off"></div>
+      <p class="hint">M5 counts as pen down. Moves made with the pen up show as dashed travel lines. Until a pen command appears, G0 is travel and G1 is drawing.</p>
+    </div>
+  </div>
+</aside>
+
+<main class="main">
+  <div class="toolbar">
+    <span class="toolbar-label">View:</span>
+    <button id="bfit" class="btn btn-ghost">Fit</button>
+    <button id="bfocus" class="btn btn-ghost" title="Zoom to the selected line">Focus</button>
+    <button id="bclear" class="btn btn-ghost hidden">Clear</button>
+  </div>
+  <div class="canvas-area fill" id="vwrap"><canvas id="cv"></canvas></div>
+  <div class="gcode-viewer docked">
+    <div class="gcode-toolbar">
+      <button id="breload" class="btn btn-ghost">Reload viewer</button>
+      <button id="bsendall" class="btn btn-primary">Send all</button>
+      <button id="bsendfrom" class="btn btn-primary">Send from line <span id="ln">1</span></button>
+      <span class="spacer"></span>
+      <label class="check"><input type="checkbox" id="home">Home first</label>
+      <label class="check"><input type="checkbox" id="pre" checked>Move to start position first</label>
+    </div>
+    <div class="gcode-viewer-inner"><div class="gcode-linenos" id="nos">1</div><textarea class="gcode-code" id="ta" spellcheck="false" placeholder="Paste G-code here, or open a file. Click a line to select it, then use Send from line."></textarea></div>
+  </div>
+  <div class="status-bar"><div id="hud">ready</div></div>
+</main>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const TMP='_plotter_sender_tmp.gcode';
+let ws,rid=1,pend={},st={},segs=[],pre=[],bounds=null,bed=null,fname='job.gcode',step=10,curLine=1;
+const view={s:3,ox:40,oy:0};
+
+/* ---------- helpers ---------- */
+const base=()=>`http://${$('host').value.trim()}:${$('port').value.trim()}`;
+let tt;function toast(m,info){const t=$('toast');t.textContent=m;t.className='toast'+(info?' info':'');clearTimeout(tt);tt=setTimeout(()=>t.className='toast hidden',5000)}
+async function api(path,opt){const r=await fetch(base()+path,opt);if(!r.ok){let m=r.status;try{m=(await r.json()).error.message}catch(e){}throw new Error(m)}return r}
+async function gcode(script){try{await api('/printer/gcode/script',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({script})})}catch(e){toast(e.message)}}
+function rpc(method,params){return new Promise(res=>{const id=rid++;pend[id]=res;ws.send(JSON.stringify({jsonrpc:'2.0',method,params,id}))})}
+
+/* ---------- connection ---------- */
+$('host').value=localStorage.getItem('ps_host')||'';$('port').value=localStorage.getItem('ps_port')||'7125';
+$('bconn').onclick=()=>{if(ws&&ws.readyState<2){ws.close();return}connect()};
+function setConn(ok,t){$('bestop').classList.toggle('live',ok);$('dot').classList.toggle('ok',ok);$('stxt').textContent=t;$('bconn').textContent=ok?'Disconnect':'Connect'}
+function connect(){
+  const h=$('host').value.trim();if(!h){toast('Enter the printer host or IP address.');return}
+  localStorage.setItem('ps_host',h);localStorage.setItem('ps_port',$('port').value);
+  setConn(false,'Connecting…');
+  try{ws=new WebSocket(`ws://${h}:${$('port').value.trim()}/websocket`)}catch(e){toast(e.message);setConn(false,'Disconnected');return}
+  ws.onopen=async()=>{
+    setConn(true,'Connected');
+    const l=await rpc('printer.objects.list');
+    const names=l.result.objects;const has=n=>names.includes(n);
+    $('probe').classList.toggle('hidden',!(has('probe')||has('bltouch')||has('bed_mesh')||has('smart_effector')));
+    $('btilt').classList.toggle('hidden',!has('z_tilt'));$('bqgl').classList.toggle('hidden',!has('quad_gantry_level'));
+    const q=await rpc('printer.objects.subscribe',{objects:{toolhead:['position','homed_axes','axis_maximum','axis_minimum'],print_stats:['state','filename'],virtual_sdcard:['progress']}});
+    apply(q.result.status);
+    refreshFiles();
+  };
+  ws.onmessage=e=>{const m=JSON.parse(e.data);if(m.id&&pend[m.id]){pend[m.id](m);delete pend[m.id]}else if(m.method==='notify_status_update')apply(m.params[0]);else if(m.method==='notify_klippy_disconnected')setConn(true,'Klipper disconnected')};
+  ws.onclose=()=>setConn(false,'Disconnected');
+  ws.onerror=()=>toast('Could not reach the printer. Check host, port, and Moonraker cors_domains.');
+}
+function apply(s){
+  for(const k in s)st[k]=Object.assign(st[k]||{},s[k]);
+  const th=st.toolhead||{};
+  if(th.position){$('dx').textContent=th.position[0].toFixed(2);$('dy').textContent=th.position[1].toFixed(2);$('dz').textContent=th.position[2].toFixed(2)}
+  if(th.axis_maximum&&th.axis_minimum){bed={x0:th.axis_minimum[0],y0:th.axis_minimum[1],x1:th.axis_maximum[0],y1:th.axis_maximum[1]}}
+  const ps=st.print_stats||{};if(ps.state)$('stxt').textContent='Connected · '+ps.state+(ps.state==='printing'?' '+(ps.filename||''):'');
+  const p=st.virtual_sdcard?.progress||0,busy=ps.state==='printing'||ps.state==='paused';
+  $('prog').classList.toggle('hidden',!busy);$('prog').firstChild.style.width=(p*100)+'%';
+  draw();
+}
+
+/* ---------- controls ---------- */
+[0.1,1,10,50].forEach(v=>{const b=document.createElement('button');b.textContent=v;b.className='btn btn-ghost toggle-btn'+(v===10?' active':'');b.onclick=()=>{step=v;[...$('steps').children].forEach(c=>c.classList.toggle('active',c===b))};$('steps').append(b)});
+document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>gcode(b.dataset.g));
+document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>{
+  const a=b.dataset.j[0],d=(b.dataset.j[1]==='-'?-1:1)*step,f=Math.max(1,+$('feed').value)*60;
+  gcode(`G91\nG1 ${a}${d} F${f}\nG90`)});
+$('bestop').onclick=()=>api('/printer/emergency_stop',{method:'POST'}).catch(e=>toast(e.message));
+['pause','resume','cancel'].forEach(a=>$('b'+a).onclick=()=>api('/printer/print/'+a,{method:'POST'}).catch(e=>toast(e.message)));
+
+/* ---------- files ---------- */
+async function refreshFiles(){
+  try{const r=await(await api('/server/files/list?root=gcodes')).json();const el=$('files');el.innerHTML='';
+    r.result.sort((a,b)=>b.modified-a.modified).forEach(f=>{
+      const d=document.createElement('div');const n=document.createElement('span');n.textContent=f.path;n.title=f.path;
+      const l=document.createElement('button');l.textContent='Open';l.onclick=async()=>{const t=await(await api('/server/files/gcodes/'+f.path.split('/').map(encodeURIComponent).join('/'))).text();fname=f.path.split('/').pop();setText(t)};
+      const p=document.createElement('button');p.textContent='Run';p.onclick=()=>{if(confirm('Start '+f.path+' on the printer?'))api('/printer/print/start?filename='+encodeURIComponent(f.path),{method:'POST'}).catch(e=>toast(e.message))};
+      const w=document.createElement('span');w.style.display='flex';w.style.gap='4px';const x=document.createElement('button');x.textContent='Delete';x.onclick=()=>delFile(f.path);w.append(l,p,x);d.append(n,w);el.append(d)});
+    if(!r.result.length)el.innerHTML='<div class="empty-state">No files on the printer</div>';
+  }catch(e){toast('File list failed: '+e.message)}
+}
+$('brefresh').onclick=refreshFiles;
+async function delFile(path,quiet){
+  if(!quiet&&!confirm('Delete '+path+' from the printer? This cannot be undone.'))return;
+  try{await api('/server/files/gcodes/'+path.split('/').map(encodeURIComponent).join('/'),{method:'DELETE'});toast('Deleted '+path,1);refreshFiles()}
+  catch(e){toast('Delete failed: '+e.message)}}
+$('bclean').onclick=()=>delFile(TMP,true);
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;fname=f.name;setText(await f.text())};
+async function upload(name,text,print){
+  const fd=new FormData();fd.append('root','gcodes');if(print)fd.append('print','true');fd.append('file',new Blob([text],{type:'text/plain'}),name);
+  await api('/server/files/upload',{method:'POST',body:fd})}
+$('bup').onclick=async()=>{if(!$('ta').value.trim())return toast('Nothing to upload.');
+  try{await upload(fname,$('ta').value);toast('Uploaded '+fname,1);refreshFiles()}catch(e){toast('Upload failed: '+e.message)}};
+
+/* ---------- send ---------- */
+$('bsendall').onclick=async()=>{const t=$('ta').value;if(!t.trim())return;
+  if(!confirm('Send the entire program to the printer and start it?'))return;
+  try{await upload(TMP,($('home').checked?'G28\n':'')+t,true);toast('Job started',1)}catch(e){toast('Send failed: '+e.message)}};
+$('bsendfrom').onclick=async()=>{
+  const lines=$('ta').value.split('\n'),n=curLine;if(n>lines.length)return;
+  let head='';const hm=$('home').checked?'G28\n':'';
+  if($('pre').checked&&pre[n-1]){const p=pre[n-1];head=`G90\n${penCmds.up?penCmds.up+'\n':''}G0 X${p.x.toFixed(3)} Y${p.y.toFixed(3)} F${Math.round(p.f||6000)}\nG0 Z${p.z.toFixed(3)}\n${p.pen==='down'&&penCmds.dn?penCmds.dn+'\n':''}${p.abs?'G90':'G91'}\n`}
+  else head='G90\n';
+  head=hm+head;
+  if(!confirm(`Start from line ${n}? Everything before it is skipped.`+($('home').checked?'\nThe machine will home first.':'')+($('pre').checked?'\nThe machine will travel to the XY position that line starts from.':'')))return;
+  try{await upload(TMP,head+lines.slice(n-1).join('\n'),true);toast('Job started from line '+n,1)}catch(e){toast('Send failed: '+e.message)}};
+
+/* ---------- editor ---------- */
+function setText(t){$('ta').value=t;reload();fit()}
+function reload(){lineNos();parse($('ta').value);$('bclear').classList.toggle('hidden',!$('ta').value.trim());draw()}
+$('breload').onclick=reload;['zup','msup','pmup','pmdn'].forEach(id=>$(id).onchange=reload);
+$('bclear').onclick=()=>{$('ta').value='';segs=[];pre=[];bounds=null;$('file').value='';reload();updLine()};
+function updLine(){const ta=$('ta');curLine=ta.value.slice(0,ta.selectionStart).split('\n').length;$('ln').textContent=curLine;draw()}
+['click','keyup'].forEach(ev=>$('ta').addEventListener(ev,updLine));
+
+/* ---------- parser ---------- */
+let penCmds={up:'',dn:''};
+function parse(text){
+  segs=[];pre=[];bounds=null;penCmds={up:'',dn:''};
+  let x=0,y=0,z=0,f=0,abs=true,mode=0,sc=1,pen=null;const up=parseFloat($('zup').value);
+  const b={x0:1e9,y0:1e9,x1:-1e9,y1:-1e9};
+  text.split('\n').forEach((raw,i)=>{
+    pre[i]={x,y,z,f,abs,pen};
+    const s=raw.replace(/\(.*?\)/g,'').split(';')[0].toUpperCase();
+    {const T=s.trim(),pu=$('pmup').value.trim().toUpperCase(),pd=$('pmdn').value.trim().toUpperCase(),tok=T.split(/\s+/)[0];let ev=null;
+     if(pu&&tok===pu)ev='up';else if(pd&&tok===pd)ev='down';
+     else{const mm=T.match(/^M0*([345])\b/);if(mm){if(mm[1]==='5')ev='down';else{const sm=T.match(/\bS(-?\d*\.?\d+)/),th=parseFloat($('msup').value);if(sm)ev=parseFloat(sm[1])>=(isNaN(th)?100:th)?'up':'down'}}}
+     if(ev){pen=ev;if(ev==='up'&&!penCmds.up)penCmds.up=T;if(ev==='down'&&!penCmds.dn)penCmds.dn=T}}
+    const w=s.match(/[A-Z]-?\d*\.?\d+/g);if(!w)return;
+    const v={},g=[];
+    w.forEach(t=>{const c=t[0],n=parseFloat(t.slice(1));if(c==='G')g.push(n);else if(!(c in v))v[c]=n});
+    if(g.includes(90))abs=true;if(g.includes(91))abs=false;if(g.includes(20))sc=25.4;if(g.includes(21))sc=1;
+    if(g.includes(28)){x=0;y=0;return}
+    if(g.includes(92)){if(v.X!=null)x=v.X*sc;if(v.Y!=null)y=v.Y*sc;if(v.Z!=null)z=v.Z*sc;return}
+    const m=g.find(n=>n>=0&&n<=3);if(m!=null)mode=m;
+    if(v.F!=null)f=v.F*sc;
+    if(m==null&&v.M!=null)return;
+    if(v.X==null&&v.Y==null&&v.Z==null)return;
+    if(m==null&&g.length)return;
+    const nx=v.X!=null?(abs?v.X*sc:x+v.X*sc):x,ny=v.Y!=null?(abs?v.Y*sc:y+v.Y*sc):y,nz=v.Z!=null?(abs?v.Z*sc:z+v.Z*sc):z;
+    const travel=(pen?pen==='up':mode===0)||(!isNaN(up)&&nz>=up);
+    const add=(x1,y1,x2,y2)=>{segs.push([x1,y1,x2,y2,travel,i+1]);
+      b.x0=Math.min(b.x0,x1,x2);b.x1=Math.max(b.x1,x1,x2);b.y0=Math.min(b.y0,y1,y2);b.y1=Math.max(b.y1,y1,y2)};
+    if(mode>=2){
+      const cx=x+(v.I||0)*sc,cy=y+(v.J||0)*sc,a0=Math.atan2(y-cy,x-cx),a1=Math.atan2(ny-cy,nx-cx),r=Math.hypot(x-cx,y-cy);
+      let d=a1-a0;if(mode===2){while(d>=0)d-=2*Math.PI}else{while(d<=0)d+=2*Math.PI}
+      const n=Math.max(2,Math.ceil(Math.abs(d)/(Math.PI/36)));let px=x,py=y;
+      for(let k=1;k<=n;k++){const a=a0+d*k/n,qx=k===n?nx:cx+r*Math.cos(a),qy=k===n?ny:cy+r*Math.sin(a);add(px,py,qx,qy);px=qx;py=qy}
+    }else if(nx!==x||ny!==y)add(x,y,nx,ny);
+    x=nx;y=ny;z=nz;
+  });
+  bounds=b.x0<1e8?b:null;
+}
+
+/* ---------- viewer ---------- */
+const cv=$('cv'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1;
+function resize(){dpr=window.devicePixelRatio||1;const r=cv.getBoundingClientRect();W=r.width;H=r.height;cv.width=W*dpr;cv.height=H*dpr;draw()}
+new ResizeObserver(resize).observe(cv);
+const sx=X=>view.ox+X*view.s,sy=Y=>view.oy-Y*view.s;
+function fit(){
+  const r=bounds||bed||{x0:0,y0:0,x1:200,y1:200};
+  const w=Math.max(r.x1-r.x0,10),h=Math.max(r.y1-r.y0,10);
+  view.s=Math.min((W-80)/w,(H-80)/h);view.ox=(W-w*view.s)/2-r.x0*view.s;view.oy=(H+h*view.s)/2+r.y0*view.s;draw()}
+$('bfit').onclick=fit;
+$('bfocus').onclick=()=>{
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,n=0;
+  for(const g of segs)if(g[5]===curLine){n++;x0=Math.min(x0,g[0],g[2]);x1=Math.max(x1,g[0],g[2]);y0=Math.min(y0,g[1],g[3]);y1=Math.max(y1,g[1],g[3])}
+  if(!n){toast('Line '+curLine+' has no movement to focus on.',1);return}
+  const w=Math.max(x1-x0,10),h=Math.max(y1-y0,10),cx=(x0+x1)/2,cy=(y0+y1)/2;
+  view.s=Math.min((W-160)/w,(H-160)/h,400);view.ox=W/2-cx*view.s;view.oy=H/2+cy*view.s;draw()};
+function draw(){
+  if(!W)return;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  const s=view.s,minor=s*10>=6?10:(s*100>=6?100:1000),major=minor*5;
+  const x0=Math.floor((0-view.ox)/s/minor)*minor,x1=(W-view.ox)/s,y0=Math.floor((view.oy-H)/s/minor)*minor,y1=view.oy/s;
+  ctx.lineWidth=1;ctx.font='10px ui-monospace,monospace';ctx.fillStyle='rgba(40,70,55,.75)';
+  for(let X=x0;X<=x1;X+=minor){const p=Math.round(sx(X))+.5;ctx.strokeStyle=X%major===0?'rgba(64,110,88,.34)':'rgba(64,110,88,.15)';ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,H);ctx.stroke();if(X%major===0&&X!==0)ctx.fillText(X,p+3,H-4)}
+  for(let Y=y0;Y<=y1;Y+=minor){const p=Math.round(sy(Y))+.5;ctx.strokeStyle=Y%major===0?'rgba(64,110,88,.34)':'rgba(64,110,88,.15)';ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(W,p);ctx.stroke();if(Y%major===0&&Y!==0)ctx.fillText(Y,4,p-3)}
+  if(bed){ctx.strokeStyle='rgba(42,37,33,.45)';ctx.setLineDash([6,4]);ctx.strokeRect(sx(bed.x0),sy(bed.y1),(bed.x1-bed.x0)*s,(bed.y1-bed.y0)*s);ctx.setLineDash([])}
+  ctx.lineWidth=1.5;ctx.strokeStyle='#8A2322';ctx.beginPath();ctx.moveTo(sx(0),sy(0));ctx.lineTo(sx(0)+Math.min(40,W),sy(0));ctx.stroke();
+  ctx.strokeStyle='#3F7A5C';ctx.beginPath();ctx.moveTo(sx(0),sy(0));ctx.lineTo(sx(0),sy(0)-Math.min(40,H));ctx.stroke();
+  ctx.fillStyle='#2A2521';ctx.beginPath();ctx.arc(sx(0),sy(0),3,0,7);ctx.fill();
+  const pass=(travel,line)=>{ctx.beginPath();for(const g of segs){if(g[4]!==travel||(line?g[5]!==curLine:false))continue;ctx.moveTo(sx(g[0]),sy(g[1]));ctx.lineTo(sx(g[2]),sy(g[3]))}ctx.stroke()};
+  ctx.lineWidth=1;ctx.strokeStyle='rgba(42,37,33,.3)';ctx.setLineDash([3,4]);pass(true);ctx.setLineDash([]);
+  ctx.lineWidth=1.2;ctx.strokeStyle='#2A2521';pass(false);
+  if(segs.length){ctx.lineWidth=3;ctx.strokeStyle='#F5A100';ctx.setLineDash([]);ctx.beginPath();for(const g of segs)if(g[5]===curLine){ctx.moveTo(sx(g[0]),sy(g[1]));ctx.lineTo(sx(g[2]),sy(g[3]))}ctx.stroke()}
+  const p=st.toolhead?.position;if(p){ctx.strokeStyle='#8A2322';ctx.lineWidth=2;const X=sx(p[0]),Y=sy(p[1]);ctx.beginPath();ctx.arc(X,Y,6,0,7);ctx.moveTo(X-10,Y);ctx.lineTo(X+10,Y);ctx.moveTo(X,Y-10);ctx.lineTo(X,Y+10);ctx.stroke()}
+}
+const ZOOM_SENS=0.0006; // lower = slower zoom
+let drag=null;
+cv.onmousedown=e=>{drag={x:e.clientX,y:e.clientY};cv.style.cursor='grabbing'};
+window.onmouseup=()=>{drag=null;cv.style.cursor='grab'};
+cv.onmousemove=e=>{const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  $('hud').innerHTML=`X ${((mx-view.ox)/view.s).toFixed(1)}  Y ${((view.oy-my)/view.s).toFixed(1)}  ·  ${segs.length} segments`;
+  if(drag){view.ox+=e.clientX-drag.x;view.oy+=e.clientY-drag.y;drag={x:e.clientX,y:e.clientY};draw()}};
+cv.onwheel=e=>{e.preventDefault();const r=cv.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,dy=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?400:1),k=Math.exp(-Math.max(-150,Math.min(150,dy))*ZOOM_SENS);
+  const X=(mx-view.ox)/view.s,Y=(view.oy-my)/view.s;view.s=Math.min(Math.max(view.s*k,.2),400);view.ox=mx-X*view.s;view.oy=my+Y*view.s;draw()};
+function lineNos(){const n=$('ta').value.split('\n').length;$('nos').textContent=Array.from({length:n},(_,i)=>i+1).join('\n')}
+$('ta').addEventListener('input',lineNos);$('ta').addEventListener('scroll',()=>$('nos').scrollTop=$('ta').scrollTop);
+const dz=$('dz');['dragenter','dragover'].forEach(e=>dz.addEventListener(e,()=>dz.classList.add('drag-over')));['dragleave','drop'].forEach(e=>dz.addEventListener(e,()=>dz.classList.remove('drag-over')));
+document.querySelectorAll('.section-head.collapsible').forEach(h=>{const sec=h.parentElement;h.tabIndex=0;h.setAttribute('role','button');
+  const sync=()=>h.setAttribute('aria-expanded',!sec.classList.contains('collapsed'));sync();
+  const tog=()=>{sec.classList.toggle('collapsed');sync()};h.onclick=tog;h.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();tog()}}});
+lineNos();resize();view.ox=40;view.oy=H-40;draw();
+</script>
+</body>
+</html>
